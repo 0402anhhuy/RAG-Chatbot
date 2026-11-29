@@ -3,7 +3,48 @@ import { createPortal } from "react-dom";
 import { Sparkles, X } from "lucide-react";
 import { useFocusTrap } from "@/hooks/useFocusTrap.js";
 import { markdownToHtml } from "@/features/developer-hub/projects/workbench/helpers/markdown.js";
+import { highlightMarkdownSource } from "@/features/developer-hub/projects/workbench/helpers/syntax.js";
 import "@/features/developer-hub/projects/modals/kanban-task/DescriptionModal.css";
+
+/**
+ * Textarea trong suốt đặt chồng lên một <pre> đã tô màu markdown.
+ * Hai lớp dùng CHUNG font/padding/line-height nên chữ khớp từng ký tự;
+ * cuộn dọc thì đồng bộ, wrap để cả hai lớp cùng xuống dòng như nhau.
+ */
+const MarkdownEditor = ({
+    id,
+    value,
+    onChange,
+    placeholder,
+    disabled,
+    ariaLabelledBy,
+}) => {
+    const highlightRef = useRef(null);
+    const html = useMemo(() => `${highlightMarkdownSource(value)}\n`, [value]);
+
+    return (
+        <div className="dm-md-editor">
+            <pre ref={highlightRef} className="dm-md-highlight" aria-hidden="true">
+                <code dangerouslySetInnerHTML={{ __html: html }} />
+            </pre>
+            {!value && <span className="dm-md-placeholder">{placeholder}</span>}
+            <textarea
+                id={id}
+                role="tabpanel"
+                aria-labelledby={ariaLabelledBy}
+                className="dm-textarea dm-result-input dm-md-input"
+                value={value}
+                onChange={onChange}
+                spellCheck={false}
+                disabled={disabled}
+                onScroll={(event) => {
+                    if (highlightRef.current)
+                        highlightRef.current.scrollTop = event.currentTarget.scrollTop;
+                }}
+            />
+        </div>
+    );
+};
 
 /**
  * Modal "Generate Task Description" — lớp trên của form task.
@@ -254,11 +295,9 @@ const DescriptionModal = ({
                             )}
 
                             {tab === "edit" ? (
-                                <textarea
+                                <MarkdownEditor
                                     id="dm-panel-edit"
-                                    role="tabpanel"
-                                    aria-labelledby="dm-tab-edit"
-                                    className="dm-textarea dm-result-input"
+                                    ariaLabelledBy="dm-tab-edit"
                                     value={draft}
                                     onChange={(event) => {
                                         setDraft(event.target.value);
@@ -277,7 +316,7 @@ const DescriptionModal = ({
                                     {draft.trim() ? (
                                         // markdownToHtml đã escape HTML trước khi render → không chạy script
                                         <div
-                                            className="dm-preview-content"
+                                            className="dm-preview-content md-preview"
                                             dangerouslySetInnerHTML={{
                                                 __html: previewHtml,
                                             }}

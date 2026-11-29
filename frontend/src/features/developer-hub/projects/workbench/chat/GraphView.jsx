@@ -282,9 +282,6 @@ const GraphView = ({
                                 />
                                 <Waypoints size={16} x="-8" y="-15" className="agent-hub-icon" />
                                 {/* Nhãn nằm TRONG disc: không đè ring, không chạm đường nối */}
-                                <text className="agent-hub-label" y={2}>
-                                    {AGENT_HUB.label}
-                                </text>
                                 <text
                                     className="agent-hub-state"
                                     y={14}

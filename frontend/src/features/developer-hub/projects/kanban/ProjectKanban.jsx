@@ -19,6 +19,22 @@ const COLUMN_META = [
 
 const initialsOf = (name) => (name || "?").trim().slice(0, 2).toUpperCase();
 
+// Chừa lề trên/dưới cho thẻ bay để thẻ không bị cắt khi kéo sát mép màn hình
+const DRAG_PREVIEW_MARGIN = 10;
+// Lề riêng phía trên rộng hơn (12px cộng thêm) để đầu thẻ thoáng hơn khi kéo lên sát mép
+const DRAG_PREVIEW_TOP_MARGIN = DRAG_PREVIEW_MARGIN + 12;
+
+const clampPreviewPosition = (top, left, height, width) => ({
+    top: Math.min(
+        Math.max(top, DRAG_PREVIEW_TOP_MARGIN),
+        Math.max(window.innerHeight - height - DRAG_PREVIEW_MARGIN, DRAG_PREVIEW_MARGIN),
+    ),
+    left: Math.min(
+        Math.max(left, DRAG_PREVIEW_MARGIN),
+        Math.max(window.innerWidth - width - DRAG_PREVIEW_MARGIN, DRAG_PREVIEW_MARGIN),
+    ),
+});
+
 const toCard = (task) => ({
     id: task.id,
     title: task.title,
@@ -51,6 +67,7 @@ const ProjectKanban = ({ project = null, onOpenWorkbench }) => {
     const [defaultTargetStatus, setDefaultTargetStatus] = useState("BACKLOG");
     const [selectedTask, setSelectedTask] = useState(null);
     const dragEndedAt = useRef(0);
+    const previewRef = useRef(null);
 
     // Gom task theo status de render 4 cot; cot rong van hien thi
     const applyBoard = (data) => {
@@ -275,12 +292,19 @@ const ProjectKanban = ({ project = null, onOpenWorkbench }) => {
                 document.body.classList.add("kanban-dragging");
             }
 
+            // Thẻ bay bám theo con trỏ nhưng luôn nằm trong khung nhìn ⇒ không bị cắt mép trên/dưới
+            const previewHeight = previewRef.current?.offsetHeight || cardRect.height;
+            const previewPos = clampPreviewPosition(
+                moveEvent.clientY - grabY,
+                moveEvent.clientX - grabX,
+                previewHeight,
+                cardRect.width,
+            );
+
             setDragPreview({
                 task,
-                x: moveEvent.clientX,
-                y: moveEvent.clientY,
-                grabX,
-                grabY,
+                top: previewPos.top,
+                left: previewPos.left,
                 width: cardRect.width,
             });
 
@@ -622,12 +646,11 @@ const ProjectKanban = ({ project = null, onOpenWorkbench }) => {
             {dragPreview &&
                 createPortal(
                     <div
+                        ref={previewRef}
                         className="kanban-drag-preview"
                         style={{
                             width: dragPreview.width,
-                            transform: `translate3d(${dragPreview.x - dragPreview.grabX}px, ${
-                                dragPreview.y - dragPreview.grabY
-                            }px, 0)`,
+                            transform: `translate3d(${dragPreview.left}px, ${dragPreview.top}px, 0)`,
                         }}
                     >
                         <GripVertical size={14} className="kanban-drag-preview-grip" />

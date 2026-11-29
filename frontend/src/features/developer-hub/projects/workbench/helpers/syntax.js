@@ -180,7 +180,7 @@ const highlightJson = (code) => {
     return html;
 };
 
-const highlightMarkdown = (code) => {
+const highlightMarkdownLite = (code) => {
     const escape = /(^`[^`\n]*`)|(^#{1,6} )|(^> )|(^\s*[-*+] )|(^\s*\d+\. )/gm;
     let html = "";
     let last = 0;
@@ -195,6 +195,88 @@ const highlightMarkdown = (code) => {
     }
     html += escapeHtml(code.slice(last));
     return html;
+};
+
+// ---- Markdown source (tô màu ngay trong lúc gõ ở tab Edit) ----------------
+
+const MD_INLINE = new RegExp(
+    [
+        "(`[^`\\n]+`)", // 1 inline code
+        "(\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__)", // 2 bold
+        "(?<![\\w*])(\\*[^*\\s\\n](?:[^*\\n]*[^*\\s\\n])?\\*|_[^_\\s\\n](?:[^_\\n]*[^_\\s\\n])?_)(?![\\w*])", // 3 italic
+        "(~~[^~\\n]+~~)", // 4 strikethrough
+        "(!\\[[^\\]\\n]*\\]\\([^)\\s]+\\))", // 5 image
+        "(\\[[^\\]\\n]+\\]\\([^)\\s]+\\))", // 6 link
+    ].join("|"),
+    "g",
+);
+
+const highlightMdInline = (text) => {
+    let html = "";
+    let last = 0;
+    let match;
+    MD_INLINE.lastIndex = 0;
+    while ((match = MD_INLINE.exec(text)) !== null) {
+        html += escapeHtml(text.slice(last, match.index));
+        last = match.index + match[0].length;
+
+        if (match[1]) html += span("syn-string", match[1]);
+        else if (match[2]) html += span("syn-md-strong", match[2]);
+        else if (match[3]) html += span("syn-md-em", match[3]);
+        else if (match[4]) html += span("syn-md-strike", match[4]);
+        else if (match[5]) html += span("syn-md-image", match[5]);
+        else if (match[6]) html += span("syn-md-link", match[6]);
+    }
+    html += escapeHtml(text.slice(last));
+    return html;
+};
+
+/**
+ * Tô màu MÃ NGUỒN markdown (khác `highlightMarkdown` chỉ bắt marker đầu dòng).
+ * Dùng cho overlay của textarea: heading, bold/italic, code, link, quote, list,
+ * fenced code, hr.
+ */
+export const highlightMarkdownSource = (code = "") => {
+    let inFence = false;
+
+    return code
+        .split("\n")
+        .map((line) => {
+            if (/^\s*(```|~~~)/.test(line)) {
+                inFence = !inFence;
+                return span("syn-fence", line);
+            }
+            if (inFence) return span("syn-code-block", line);
+            if (!line.trim()) return "";
+
+            const heading = line.match(/^(\s*#{1,6})(\s+)(.*)$/);
+            if (heading) {
+                return (
+                    span("syn-md-heading-mark", heading[1]) +
+                    escapeHtml(heading[2]) +
+                    span("syn-md-heading", heading[3])
+                );
+            }
+
+            if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) return span("syn-md-hr", line);
+
+            const quote = line.match(/^(\s*>+\s?)(.*)$/);
+            if (quote) {
+                return span("syn-md-quote-mark", quote[1]) + highlightMdInline(quote[2]);
+            }
+
+            const list = line.match(/^(\s*(?:[-*+]|\d+[.)]))(\s+)(.*)$/);
+            if (list) {
+                return (
+                    span("syn-md-list-mark", list[1]) +
+                    escapeHtml(list[2]) +
+                    highlightMdInline(list[3])
+                );
+            }
+
+            return highlightMdInline(line);
+        })
+        .join("\n");
 };
 
 const highlightMarkup = (code) => {
@@ -256,7 +338,7 @@ const HIGHLIGHTERS = {
     python: highlightPython,
     css: highlightCss,
     json: highlightJson,
-    markdown: highlightMarkdown,
+    markdown: highlightMarkdownLite,
     markup: highlightMarkup,
     sql: (code) => highlightCLike(code, KEYWORDS.sql),
     shell: (code) => highlightKeyValue(code, "#"),
@@ -275,6 +357,8 @@ const LANGUAGE_KIND = {
     markdown: "markdown",
     html: "markup",
     xml: "markup",
+    svg: "markup",
+    vue: "markup",
     yaml: "yaml",
     shell: "shell",
     properties: "properties",

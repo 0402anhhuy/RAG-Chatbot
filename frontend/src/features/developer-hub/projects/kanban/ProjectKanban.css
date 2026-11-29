@@ -288,10 +288,16 @@
     box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
 }
 
-/* Vạch báo vị trí thẻ sẽ rơi vào */
+/*
+ * Vạch báo vị trí thẻ sẽ rơi vào.
+ * Track chỉ cuộn dọc (overflow-y: auto) ⇒ cắt mọi thứ tràn ra ngoài khung track,
+ * cả chiều ngang lẫn chiều trên/dưới. Nút tròn 8px nhô lên/xuống quanh vạch nên
+ * phải chừa lề trên/dưới >= 5px, nếu không mép trên nút tròn bị cắt.
+ */
 .kanban-drop-line {
     position: relative;
     height: 3px;
+    margin: 6px;
     flex-shrink: 0;
     border-radius: var(--radius-pill);
     background-color: var(--accent);
@@ -302,10 +308,11 @@
 .kanban-drop-line::before {
     content: "";
     position: absolute;
-    left: -1px;
+    left: 0;
     top: 50%;
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
+    box-sizing: border-box;
     border-radius: 50%;
     background-color: var(--accent);
     transform: translateY(-50%);
@@ -314,11 +321,9 @@
 @keyframes kanban-drop-line-in {
     from {
         opacity: 0;
-        height: 0;
     }
     to {
         opacity: 1;
-        height: 3px;
     }
 }
 

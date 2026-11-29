@@ -62,8 +62,13 @@
     font-size: 0.92rem;
 }
 
-.form-input-field input:focus {
-    box-shadow: 0 0 0 2px rgba(43, 43, 43, 0.1);
+.form-input-field input:focus,
+.form-input-field input:focus-visible {
+    /* Tắt outline của trình duyệt (luôn vuông, không theo border-radius).
+       Dùng box-shadow để viền focus bám đúng góc bo của field. */
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .project-source-field {

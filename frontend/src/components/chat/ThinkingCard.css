@@ -3,7 +3,8 @@
    ========================================================================== */
 
 .thinking-card {
-    --thinking-accent: var(--warning, #f59e0b);
+    /* Amber đậm trên nền sáng để chữ/title đủ tương phản; dark theme dùng --warning sáng */
+    --thinking-accent: var(--warning-strong, #d97706);
     border: 1px solid color-mix(in srgb, var(--thinking-accent) 32%, var(--border, #e2e8f0));
     border-radius: 10px;
     background:
@@ -64,6 +65,10 @@
     flex-shrink: 0;
 }
 
+[data-theme="dark"] .thinking-card {
+    --thinking-accent: var(--warning, #fbbf24);
+}
+
 .thinking-card-live {
     width: 5px;
     height: 5px;
@@ -108,8 +113,8 @@
 }
 
 .thinking-card-head:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--thinking-accent) 55%, transparent);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--thinking-accent) 55%, transparent);
     border-radius: 5px;
 }
 
@@ -137,13 +142,13 @@
     font-size: 0.68rem;
     line-height: 1.65;
     color: var(--text-secondary, #334155);
-    opacity: 0.72;
+    opacity: 0.86;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
 .thinking-card.is-running .thinking-card-body p {
-    opacity: 0.86;
+    opacity: 1;
 }
 
 .thinking-card-caret {
@@ -181,8 +186,8 @@
 }
 
 .thinking-card-more:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--thinking-accent) 55%, transparent);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--thinking-accent) 55%, transparent);
     border-radius: 4px;
 }
 

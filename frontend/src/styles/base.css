@@ -78,18 +78,24 @@ select {
     background-clip: content-box;
 }
 
-/* Visible keyboard focus */
-:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: 2px;
+/* Button: viền focus bám đúng góc bo của chính nút thay vì kế thừa radius
+   từ cha. Dùng ":where()" để độ đặc hiệu = (0,0,0) — rule riêng của từng
+   component (vd. .ctm-input) luôn thắng, và mọi rule đặt `border-radius`
+   riêng cho input/button không bị rule global này ghi đè. */
+:where(:focus-visible) {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
-button:focus:not(:focus-visible),
-input:focus:not(:focus-visible),
-textarea:focus:not(:focus-visible),
-select:focus:not(:focus-visible) {
+/* Field có viền riêng: vòng sáng accent nhạt, bo theo field */
+:where(input, textarea, select):focus-visible {
     outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+:where(button, input, textarea, select):focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
 }
 
 /* Smooth theme cross-fade (added temporarily on toggle) */

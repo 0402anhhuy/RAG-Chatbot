@@ -115,7 +115,7 @@ export const TextBlock = ({ part }) => {
                 ) : (
                     <div
                         key={`text-${index}`}
-                        className="agent-md"
+                        className="agent-md md-preview"
                         dangerouslySetInnerHTML={{ __html: markdownToHtml(block.value) }}
                     />
                 ),

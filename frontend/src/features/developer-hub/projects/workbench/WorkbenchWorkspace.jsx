@@ -2393,7 +2393,7 @@ const WorkbenchWorkspace = ({
                                 </div>
                             ) : previewFile && !previewRaw ? (
                                 <div
-                                    className="wb-md-render"
+                                    className="wb-md-render md-preview"
                                     dangerouslySetInnerHTML={{ __html: previewHtml }}
                                 />
                             ) : previewFile && previewRaw ? (

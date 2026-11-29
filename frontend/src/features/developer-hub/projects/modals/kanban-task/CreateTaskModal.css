@@ -134,6 +134,23 @@
     box-shadow: 0 0 0 1px var(--accent);
 }
 
+/*
+ * Ô search trong dropdown Assignee: KHÔNG tô accent khi focus.
+ * Input bên trong dính rule global `:where(input):focus-visible` (box-shadow accent nhạt)
+ * nên phần trong suốt của ô bị ánh xanh. Tắt box-shadow của input và chỉ đổi
+ * màu viền bao ngoài ⇒ không còn "ô màu xanh mờ".
+ */
+.ctm-assignee-search:focus-within {
+    border-color: var(--border-strong);
+    box-shadow: none;
+}
+
+.ctm-assignee-search input:focus,
+.ctm-assignee-search input:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
 /* --------------------------------------------- text inputs (gọn hơn) */
 
 .ctm-input {
@@ -256,6 +273,18 @@
 }
 
 /* -------------------------------------------------------- Labels (chips) */
+
+/* Viền focus/viền viền chỉ do khung .ctm-label-box vẽ. Input bên trong trong suốt,
+   không vẽ viền/outline/vòng shadow riêng (tránh ô mờ lồng bên trong khung). */
+.ctm-label-box .ctm-label-input,
+.ctm-label-box .ctm-label-input:focus,
+.ctm-label-box .ctm-label-input:focus-visible {
+    border: none;
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+    border-radius: 0;
+}
 
 .ctm-label-box {
     display: flex;
@@ -812,8 +841,9 @@
 
 .ctm-form button:focus-visible,
 .ctm-modal-footer button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    /* outline luôn vuông ⇒ dùng box-shadow để viền focus bo theo góc nút */
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 /* Pill Status/Priority: viền focus dạng vòng bao quanh, BO TRÒN theo pill.
@@ -834,8 +864,8 @@
 }
 
 .ctm-modal .ui-modal-close:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent);
 }
 
 /* ------------------------------------------------------- reduced motion */
