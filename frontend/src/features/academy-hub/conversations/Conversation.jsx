@@ -137,7 +137,7 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
         if (data) setNotebook(data);
     }, []);
 
-    const { loading } = useAsyncData(
+    const { loading, reload: loadNotebook } = useAsyncData(
         () => studyApi.getWorkspace({ ownerId: sessionUser?.id, workspaceId }),
         [sessionUser?.id, workspaceId],
         {

@@ -9,7 +9,76 @@ from typing import Any
 
 from pypdf import PdfReader
 
-SUPPORTED_EXTENSIONS = frozenset({".txt", ".md", ".markdown", ".rst", ".log", ".json", ".csv", ".pdf"})
+SUPPORTED_EXTENSIONS = frozenset(
+    {
+        ".txt",
+        ".md",
+        ".markdown",
+        ".rst",
+        ".log",
+        ".json",
+        ".csv",
+        ".pdf",
+        ".docx",
+        ".xlsx",
+        ".pptx",
+    }
+)
+
+
+def _load_docx_pages(file_path: Path) -> list[tuple[int | None, str]]:
+    """Extract paragraphs and tables from a .docx file."""
+    from docx import Document as DocxDocument
+
+    document = DocxDocument(str(file_path))
+    blocks: list[str] = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
+    for table in document.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells]
+            if any(cells):
+                blocks.append(" | ".join(cells))
+    return [(None, "\n".join(blocks))]
+
+
+def _load_xlsx_pages(file_path: Path) -> list[tuple[int | None, str]]:
+    """Extract one page per worksheet, rows joined with tabs."""
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(filename=str(file_path), read_only=True, data_only=True)
+    pages: list[tuple[int | None, str]] = []
+    try:
+        for index, sheet in enumerate(workbook.worksheets):
+            rows = []
+            for row in sheet.iter_rows(values_only=True):
+                cells = ["" if value is None else str(value) for value in row]
+                if any(cell.strip() for cell in cells):
+                    rows.append("\t".join(cells))
+            pages.append((index + 1, f"# {sheet.title}\n" + "\n".join(rows)))
+    finally:
+        workbook.close()
+    return pages
+
+
+def _load_pptx_pages(file_path: Path) -> list[tuple[int | None, str]]:
+    """Extract one page per slide, including table cells."""
+    from pptx import Presentation
+
+    presentation = Presentation(str(file_path))
+    pages: list[tuple[int | None, str]] = []
+    for index, slide in enumerate(presentation.slides):
+        blocks: list[str] = []
+        for shape in slide.shapes:
+            if getattr(shape, "has_text_frame", False) and shape.text_frame is not None:
+                text = shape.text_frame.text.strip()
+                if text:
+                    blocks.append(text)
+            if getattr(shape, "has_table", False) and shape.has_table:
+                for row in shape.table.rows:
+                    cells = [cell.text.strip() for cell in row.cells]
+                    if any(cells):
+                        blocks.append(" | ".join(cells))
+        pages.append((index + 1, "\n".join(blocks)))
+    return pages
 
 
 def load_document_pages(path: str | Path) -> list[tuple[int | None, str]]:
@@ -27,6 +96,15 @@ def load_document_pages(path: str | Path) -> list[tuple[int | None, str]]:
 
     if suffix in {".txt", ".md", ".markdown", ".rst", ".log", ".csv"}:
         return [(None, file_path.read_text(encoding="utf-8"))]
+
+    if suffix == ".docx":
+        return _load_docx_pages(file_path)
+
+    if suffix == ".xlsx":
+        return _load_xlsx_pages(file_path)
+
+    if suffix == ".pptx":
+        return _load_pptx_pages(file_path)
 
     if suffix == ".json":
         with file_path.open("r", encoding="utf-8") as handle:

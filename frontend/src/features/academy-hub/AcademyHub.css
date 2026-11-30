@@ -55,3 +55,54 @@
     color: var(--warning-deep);
     font-weight: 600;
 }
+
+/* ==========================================================================
+   Full-width tab canvas
+   Sections stretch to the available viewport width (no per-tab max-width),
+   and every tab header keeps its action controls vertically centred with the
+   heading so the button rows line up across tabs.
+   ========================================================================== */
+.courses-header-banner,
+.quizzes-header-banner,
+.analytics-header-banner,
+.edu-settings-header,
+.edu-tools-header,
+.documents-header-banner,
+.conversations-header-banner {
+    align-items: center;
+}
+
+/* Keep the icon + label block centred inside each action button. */
+.btn-add-course,
+.btn-create-quiz,
+.btn-upload-document,
+.btn-save-settings,
+.btn-upload-file,
+.btn-action-tool,
+.btn-join-cancel,
+.btn-join-save,
+.btn-start-drill,
+.btn-fix-all,
+.btn-check-answer,
+.btn-header-secondary,
+.btn-continue-edu {
+    justify-content: center;
+}
+
+@media (min-width: 1440px) {
+    .courses-split-grid {
+        grid-template-columns: 360px minmax(0, 1fr);
+    }
+
+    .quizzes-layout-grid {
+        grid-template-columns: 400px minmax(0, 1fr);
+    }
+
+    .documents-split-container {
+        grid-template-columns: 420px minmax(0, 1fr);
+    }
+
+    .edu-settings-grid {
+        grid-template-columns: 260px minmax(0, 1fr);
+    }
+}

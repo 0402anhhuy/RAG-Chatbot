@@ -1,5 +1,6 @@
 .courses-tab-bounds {
-    max-width: 1200px;
+    max-width: none;
+    width: 100%;
     margin: 0;
     display: flex;
     flex-direction: column;
@@ -210,6 +211,19 @@
     font-size: 0.78rem;
     color: var(--text-primary);
     width: 100%;
+}
+
+/* Không vẽ vòng focus xanh của input bên trong ô search của Courses */
+.search-course-box input:focus,
+.search-course-box input:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+/* Ô search không đổi viền/nền khi focus */
+.search-course-box:focus-within {
+    border-color: var(--border);
+    box-shadow: none;
 }
 
 .filter-pill-cluster {

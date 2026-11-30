@@ -1,5 +1,6 @@
 .quizzes-tab-bounds {
-    max-width: 1120px;
+    max-width: none;
+    width: 100%;
     margin: 0;
     display: flex;
     flex-direction: column;

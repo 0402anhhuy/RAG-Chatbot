@@ -38,7 +38,7 @@ const Analytics = ({ onLaunchTool }) => {
 
     const [timeRange, setTimeRange] = useState("30d");
 
-    const { data, loading } = useAsyncData(
+    const { data, loading, reload: loadAnalytics } = useAsyncData(
         () =>
             learningAnalyticsApi.get({
                 ownerId: sessionUser.id,
@@ -283,17 +283,15 @@ const Analytics = ({ onLaunchTool }) => {
                             </p>
                         </div>
                     </div>
-                    <div className="time-range-toggles">
-                        <button
-                            type="button"
-                            className="btn-fix-all"
-                            disabled={gaps.length === 0}
-                            onClick={() => onLaunchTool && onLaunchTool("tutor")}
-                        >
-                            <span>Launch Remediation Track</span>
-                            <ArrowUpRight size={14} />
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        className="btn-fix-all"
+                        disabled={gaps.length === 0}
+                        onClick={() => onLaunchTool && onLaunchTool("tutor")}
+                    >
+                        <span>Launch Remediation Track</span>
+                        <ArrowUpRight size={14} />
+                    </button>
                 </div>
 
                 <div className="gaps-cards-grid">

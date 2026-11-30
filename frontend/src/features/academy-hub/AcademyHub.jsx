@@ -13,10 +13,6 @@ import Analytics from "@/features/academy-hub/analytics/Analytics.jsx";
 import Setting from "@/features/academy-hub/settings/Setting.jsx";
 import Documents from "@/features/academy-hub/documents/Documents.jsx";
 import Conversation from "@/features/academy-hub/conversations/Conversation.jsx";
-import { SocraticTutorWorkspace } from "@/features/academy-hub/tools/workspaces/SocraticTutorWorkspace.jsx";
-import { ExamPrepWorkspace } from "@/features/academy-hub/tools/workspaces/ExamPrepWorkspace.jsx";
-import { AssignmentGraderWorkspace } from "@/features/academy-hub/tools/workspaces/AssignmentGraderWorkspace.jsx";
-import { CoursewareRAGWorkspace } from "@/features/academy-hub/tools/workspaces/CoursewareRAGWorkspace.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
 
 import "@/features/academy-hub/AcademyHub.css";
@@ -24,7 +20,6 @@ import "@/features/academy-hub/AcademyHub.css";
 const AcademyHub = () => {
     const { showToast } = useToast();
     const [activeTab, setActiveTab] = useState("home");
-    const [activeSubTool, setActiveSubTool] = useState(null);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [conversationRequest, setConversationRequest] = useState(null);
 
@@ -57,19 +52,13 @@ const AcademyHub = () => {
         };
     }, [session?.workspaceId]);
 
-    const handleLaunchTool = (toolId) => {
-        setActiveSubTool(toolId);
-        setIsSidebarCollapsed(true);
-    };
-
-    const handleBackToEduHub = () => {
-        setActiveSubTool(null);
-        setIsSidebarCollapsed(false);
+    // Màn hình riêng cho từng tool chưa được thiết kế: tạm thời không mở workspace.
+    const handleLaunchTool = () => {
+        showToast("Tính năng này đang được hoàn thiện.", "info");
     };
 
     const handleAskTutor = (document) => {
         setConversationRequest({ document, id: Date.now() });
-        setActiveSubTool(null);
         setIsSidebarCollapsed(false);
         setActiveTab("conversations");
     };
@@ -77,10 +66,7 @@ const AcademyHub = () => {
     const handleTabChange = (tab) => {
         setActiveTab(tab);
         if (tab !== "conversations") setConversationRequest(null);
-        if (tab !== "tools") {
-            setActiveSubTool(null);
-            setIsSidebarCollapsed(false);
-        }
+        setIsSidebarCollapsed(false);
     };
 
     // Upload đi qua tab Documents (đúng luồng upload có sẵn) thay vì alert.
@@ -95,7 +81,7 @@ const AcademyHub = () => {
                 activeTabName={activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
                 workspaceId={currentWorkspaceId}
                 onUploadClick={handleUploadCourseware}
-                hideControls={Boolean(activeSubTool)}
+                hideControls={false}
                 onHubClick={() => handleTabChange("home")}
             />
 
@@ -115,13 +101,13 @@ const AcademyHub = () => {
                     submenu={{
                         parentId: "tools",
                         items: EDU_SUB_TOOLS,
-                        activeId: activeSubTool,
-                        onSelect: (toolId) => setActiveSubTool(toolId),
+                        activeId: null,
+                        onSelect: handleLaunchTool,
                     }}
                 />
 
                 <div className="edu-main-viewport">
-                    <main className={`edu-canvas-body ${activeSubTool ? "no-padding-full" : ""}`}>
+                    <main className="edu-canvas-body">
                     {activeTab === "home" && (
                         <EduHome
                             workspaceId={currentWorkspaceId}
@@ -151,7 +137,7 @@ const AcademyHub = () => {
                         />
                     )}
 
-                    {activeTab === "tools" && !activeSubTool && (
+                    {activeTab === "tools" && (
                         <EduTools onLaunchTool={handleLaunchTool} />
                     )}
 
@@ -165,22 +151,6 @@ const AcademyHub = () => {
 
                     {activeTab === "settings" && (
                         <Setting onLaunchTool={handleLaunchTool} />
-                    )}
-
-                    {activeSubTool === "tutor" && (
-                        <SocraticTutorWorkspace onBackToHub={handleBackToEduHub} />
-                    )}
-
-                    {activeSubTool === "exam_prep" && (
-                        <ExamPrepWorkspace onBackToHub={handleBackToEduHub} />
-                    )}
-
-                    {activeSubTool === "grader" && (
-                        <AssignmentGraderWorkspace onBackToHub={handleBackToEduHub} />
-                    )}
-
-                    {activeSubTool === "courseware" && (
-                        <CoursewareRAGWorkspace onBackToHub={handleBackToEduHub} />
                     )}
                     </main>
                 </div>

@@ -1,5 +1,6 @@
 .documents-tab-bounds {
-    max-width: 1280px;
+    max-width: none;
+    width: 100%;
     height: calc(100vh - 80px);
     margin: 0;
     display: flex;
@@ -120,7 +121,7 @@
     flex: 1;
     display: grid;
     grid-template-columns: 360px 1fr;
-    gap: 16px;
+    gap: 10px;
     overflow: hidden;
 }
 
@@ -382,8 +383,14 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    row-gap: 2px;
+    flex-wrap: wrap;
     font-size: 0.68rem;
     color: var(--text-muted);
+}
+
+.doc-sub-details > span {
+    flex-shrink: 0;
 }
 
 .doc-course-tag {
@@ -402,6 +409,15 @@
     gap: 3px;
     color: var(--success);
     font-weight: 500;
+    white-space: nowrap;
+}
+
+/* The separator travels with the status label so it never dangles at the end
+   of a wrapped metadata line. */
+.doc-ready-status::before {
+    content: "•";
+    margin-right: 2px;
+    color: var(--text-faint);
 }
 
 .doc-ready-status {
@@ -1265,6 +1281,13 @@
     font-size: 0.72rem;
 }
 
+/* Không vẽ vòng focus xanh của input bên trong thanh search */
+.content-search-bar input:focus,
+.content-search-bar input:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
 .content-search-bar button {
     display: grid;
     place-items: center;
@@ -1763,7 +1786,11 @@
 }
 
 .editor-pane-header {
-    padding: 12px 18px;
+    /* cao cố định để border-bottom thẳng hàng với .stack-sidebar-header:
+       cột trái mà wrap (hẹp) thì header bị đẩy lên 2 dòng, cột phải thì không. */
+    height: 54px;
+    box-sizing: border-box;
+    padding: 0 18px;
     border-bottom: 1px solid var(--surface-sunken-2);
     display: flex;
     align-items: center;
@@ -1846,6 +1873,12 @@
         padding-right: 10px;
     }
 
+    /* Header cố định 1 dòng: ẩn ô tiêu đề (đã có trong nội dung ghi chú) thay vì
+       để nó xuống dòng làm header cao lên so với cột Kho ghi chú. */
+    .note-title-inline-input {
+        display: none;
+    }
+
     .editor-title-wrap {
         gap: 6px;
     }
@@ -1913,7 +1946,9 @@
 }
 
 .stack-sidebar-header {
-    padding: 14px 16px;
+    height: 54px;
+    box-sizing: border-box;
+    padding: 0 16px;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;

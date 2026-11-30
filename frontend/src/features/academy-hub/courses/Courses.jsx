@@ -531,7 +531,7 @@ const Courses = ({ onLaunchTool }) => {
                                     ref={fileInputRef}
                                     type="file"
                                     hidden
-                                    accept=".pdf,.txt,.md,.markdown,.rst,.log,.json,.csv"
+                                    accept=".pdf,.docx,.xlsx,.csv,.pptx,.txt,.md,.markdown,.rst,.log,.json"
                                     onChange={handleUploadMaterial}
                                 />
 

@@ -50,7 +50,8 @@ public class DocumentServiceImpl implements DocumentService {
     private String uploadDir;
 
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(
-            "pdf", "txt", "md", "markdown", "rst", "log", "json", "csv"
+            "pdf", "txt", "md", "markdown", "rst", "log", "json", "csv",
+            "docx", "xlsx", "pptx"
     );
 
     @Override

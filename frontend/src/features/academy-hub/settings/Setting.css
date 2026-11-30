@@ -1,5 +1,6 @@
 .edu-settings-bounds {
-    max-width: 1080px;
+    max-width: none;
+    width: 100%;
     margin: 0;
     display: flex;
     flex-direction: column;

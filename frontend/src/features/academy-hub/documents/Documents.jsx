@@ -428,8 +428,12 @@ const Documents = ({
             setLoadingDocx(true);
             documentApi.getDownload(selectedDoc.id)
                 .then((blob) => {
-                    renderDocxBlob(blob, docxContainerRef);
-                    if (isNotesModalOpen) renderDocxBlob(blob, modalDocxContainerRef);
+                    if (docxContainerRef.current) {
+                        renderDocxBlob(blob, docxContainerRef.current);
+                    }
+                    if (isNotesModalOpen && modalDocxContainerRef.current) {
+                        renderDocxBlob(blob, modalDocxContainerRef.current);
+                    }
                 })
                 .catch((err) => {
                     console.error("DOCX error:", err);
@@ -1136,7 +1140,7 @@ const Documents = ({
                         ref={fileUploadRef}
                         type="file"
                         multiple
-                        accept=".pdf,.txt,.md,.markdown,.rst,.log,.json,.csv"
+                        accept=".pdf,.docx,.xlsx,.csv,.pptx,.txt,.md,.markdown,.rst,.log,.json"
                         hidden
                         onChange={handleFileUpload}
                     />
@@ -1313,7 +1317,6 @@ const Documents = ({
                                                     {formatLabelOf(doc)}
                                                 </span>
                                                 <span>{docSize}</span>
-                                                <span>•</span>
                                                 {isCompleted ? (
                                                     <span className="doc-ready-status completed">
                                                         <CheckCircle2 size={11} /> Đã học

@@ -1,5 +1,6 @@
 .conversations-tab-bounds {
-    max-width: 1440px;
+    max-width: none;
+    width: 100%;
     height: calc(100vh - 84px);
     margin: 0;
     display: flex;
@@ -390,16 +391,22 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+    width: 100%;
 }
 
 .chat-bubble-row {
     display: flex;
     align-items: flex-start;
     gap: 10px;
+    width: 100%;
 }
 
+/* Người học: bong bóng dán sát lề phải, avatar nằm ngay bên trái bong bóng
+   (row-reverse + order đưa bubble ra mép phải thay vì để avatar chiếm mép). */
+/* Người học: bong bóng dán sát lề phải, avatar đứng ngay bên trái bong bóng. */
 .chat-bubble-row.user {
-    flex-direction: row-reverse;
+    flex-direction: row;
+    justify-content: flex-end;
 }
 
 .bubble-avatar-box {
@@ -540,6 +547,14 @@
     resize: none;
     font-family: inherit;
     line-height: 1.45;
+}
+
+/* Không hiện vòng focus xanh của trình duyệt/global khi gõ trong ô prompt;
+   trạng thái focus của cả khung đã do .chat-prompt-card:focus-within thể hiện. */
+.chat-prompt-card textarea:focus,
+.chat-prompt-card textarea:focus-visible {
+    outline: none;
+    box-shadow: none;
 }
 
 .prompt-controls-bar {
