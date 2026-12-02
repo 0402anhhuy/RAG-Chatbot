@@ -25,9 +25,6 @@ import {
     CheckCircle2,
     Star,
     X,
-    Sun,
-    Moon,
-    Coffee,
     CheckCircle,
     StickyNote,
     MessageSquareQuote,
@@ -45,6 +42,9 @@ import {
 } from "@/features/academy-hub/documents/helpers/preview.js";
 import DocumentTypeIcon from "@/components/document-icon/DocumentTypeIcon.jsx";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
+import Modal from "@/components/ui/Modal.jsx";
+import { highlightMarkdownSource } from "@/features/developer-hub/projects/workbench/helpers/syntax.js";
+import { markdownToHtml } from "@/features/developer-hub/projects/workbench/helpers/markdown.js";
 import { useToast } from "@/context/ToastContext.jsx";
 import "@/features/academy-hub/documents/Documents.css";
 
@@ -127,6 +127,8 @@ const Documents = ({
 
     const [selectedIds, setSelectedIds] = useState(new Set());
     const [favoriteIds, setFavoriteIds] = useState(new Set());
+    // Xác nhận xóa bằng modal (thay cho window.confirm): { ids, title, message, bulk }
+    const [deleteConfirm, setDeleteConfirm] = useState(null);
     const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false);
     const [courseFilter, setCourseFilter] = useState("all");
     const [sortBy, setSortBy] = useState("recent");
@@ -139,7 +141,6 @@ const Documents = ({
 
     // --- TÍNH NĂNG NGƯỜI HỌC & GHI CHÚ TOÀN MÀN HÌNH ---
     const [completedDocIds, setCompletedDocIds] = useState(new Set());
-    const [readingTheme, setReadingTheme] = useState("light"); // 'light' | 'sepia' | 'dark'
 
     // Modal ghi chú Fullscreen + Stack Ghi Chú
     const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
@@ -640,16 +641,17 @@ const Documents = ({
         await handleFilesUpload(e.dataTransfer.files);
     };
 
-    const handleDeleteDocument = async (id, e) => {
+    const requestDeleteDocument = (id, e) => {
         e?.stopPropagation();
-        if (!window.confirm("Bạn có chắc chắn muốn xóa tài liệu này?")) return;
-        try {
-            await documentApi.delete(id);
-            await fetchDocuments();
-            showActionNotice("Đã xóa tài liệu.");
-        } catch (err) {
-            showToast(err.message || "Delete failed. Please try again.", "error");
-        }
+        const doc = documents.find((item) => item.id === id);
+        setDeleteConfirm({
+            ids: [id],
+            title: "Delete document",
+            message: `Bạn có chắc chắn muốn xóa "${
+                doc?.title || doc?.filename || "tài liệu này"
+            }"? Hành động này không thể hoàn tác.`,
+            bulk: false,
+        });
     };
 
     const handleBulkMarkCompleted = () => {
@@ -662,16 +664,29 @@ const Documents = ({
         setSelectedIds(new Set());
     };
 
-    const handleBulkDelete = async () => {
+    const requestBulkDelete = () => {
         if (!selectedIds.size) return;
-        if (!window.confirm(`Xóa ${selectedIds.size} tài liệu đã chọn?`)) return;
+        setDeleteConfirm({
+            ids: [...selectedIds],
+            title: "Delete documents",
+            message: `Bạn có chắc chắn muốn xóa ${selectedIds.size} tài liệu đã chọn? Hành động này không thể hoàn tác.`,
+            bulk: true,
+        });
+    };
+
+    const handleConfirmDelete = async () => {
+        const target = deleteConfirm;
+        if (!target) return;
+        setDeleteConfirm(null);
         try {
-            await Promise.all([...selectedIds].map((id) => documentApi.delete(id)));
-            setSelectedIds(new Set());
+            await Promise.all(target.ids.map((id) => documentApi.delete(id)));
+            if (target.bulk) setSelectedIds(new Set());
             await fetchDocuments();
-            showActionNotice("Các tài liệu đã chọn đã được xóa.");
+            showActionNotice(
+                target.bulk ? "Các tài liệu đã chọn đã được xóa." : "Đã xóa tài liệu.",
+            );
         } catch (err) {
-            showToast(err.message || "Bulk delete failed. Please try again.", "error");
+            showToast(err.message || "Delete failed. Please try again.", "error");
         }
     };
 
@@ -694,98 +709,25 @@ const Documents = ({
         onLaunchTool?.("tutor");
     };
 
-    const renderSearchableText = (text) => {
-        if (!contentSearchQuery.trim()) return text;
-        const escapedTerm = contentSearchQuery.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        return text
-            .split(new RegExp(`(${escapedTerm})`, "gi"))
-            .map((part, index) =>
-                part.toLowerCase() === contentSearchQuery.trim().toLowerCase() ? (
-                    <mark key={`${part}-${index}`}>{part}</mark>
-                ) : (
-                    part
-                ),
-            );
+    // Bôi vàng đoạn khớp ô tìm kiếm trong nội dung đã render (chỉ áp lên text
+    // node, không đụng vào thẻ HTML do markdown sinh ra).
+    const markSearchInHtml = (html) => {
+        const term = contentSearchQuery.trim();
+        if (!term) return html;
+        const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const pattern = new RegExp(`(${escapedTerm})`, "gi");
+        return html
+            .split(/(<[^>]+>)/g)
+            .map((segment) =>
+                segment.startsWith("<") ? segment : segment.replace(pattern, "<mark>$1</mark>"),
+            )
+            .join("");
     };
-
-    const renderInlineMarkdown = (text) => {
-        const inlinePattern = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g;
-        return text.split(inlinePattern).map((part, index) => {
-            if (part.startsWith("`") && part.endsWith("`")) {
-                return (
-                    <code key={`${part}-${index}`} className="md-preview-inline-code">
-                        {part.slice(1, -1)}
-                    </code>
-                );
-            }
-            if (part.startsWith("**") && part.endsWith("**")) {
-                return <strong key={`${part}-${index}`}>{part.slice(2, -2)}</strong>;
-            }
-            const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-            if (linkMatch) {
-                return (
-                    <a
-                        key={`${part}-${index}`}
-                        href={linkMatch[2]}
-                        target="_blank"
-                        rel="noreferrer"
-                    >
-                        {linkMatch[1]}
-                    </a>
-                );
-            }
-            return renderSearchableText(part);
-        });
-    };
-
-    const renderMarkdownCode = (text) =>
-        text.split("\n").map((line, index) => {
-            const headingMatch = line.match(/^(#{1,6})(\s+)(.*)$/);
-            const listMatch = line.match(/^([-*]|\d+\.)(\s+)(.*)$/);
-            const lineContent = headingMatch ? (
-                <>
-                    <span className="md-token-heading">{headingMatch[1]}</span>
-                    <span>{headingMatch[2]}</span>
-                    <span className="md-token-heading-text">{headingMatch[3]}</span>
-                </>
-            ) : listMatch ? (
-                <>
-                    <span className="md-token-list">{listMatch[1]}</span>
-                    <span>{listMatch[2]}</span>
-                    <span className="md-token-text">{listMatch[3]}</span>
-                </>
-            ) : (
-                renderInlineMarkdown(line)
-            );
-
-            return (
-                <span className="markdown-code-line" key={`line-${index}`}>
-                    {lineContent}
-                    {index < text.split("\n").length - 1 ? <br /> : null}
-                </span>
-            );
-        });
-
-    const renderMarkdownPreview = (text) =>
-        text.split("\n").map((line, index) => {
-            const headingMatch = line.match(/^(#{1,6})\s+(.*)$/);
-            const listMatch = line.match(/^([-*]|\d+\.)(\s+)(.*)$/);
-            if (!line.trim()) return <div className="md-preview-spacer" key={`space-${index}`} />;
-            if (headingMatch) {
-                const Heading = `h${headingMatch[1].length}`;
-                return (
-                    <Heading key={`heading-${index}`}>
-                        {renderInlineMarkdown(headingMatch[2])}
-                    </Heading>
-                );
-            }
-            if (listMatch)
-                return <li key={`list-${index}`}>{renderInlineMarkdown(listMatch[3])}</li>;
-            return <p key={`paragraph-${index}`}>{renderInlineMarkdown(line)}</p>;
-        });
 
     const currentExt = extOf(selectedDoc);
     const currentViewer = viewerOf(currentExt);
+    const markdownText = previewContent || "Empty file content";
+    const markdownLineCount = Math.max(1, markdownText.split("\n").length);
     // .ppt là định dạng nhị phân cũ: trình duyệt không đọc được, phải tải về.
     const isLegacyPpt = currentExt === "ppt";
     const isCurrentDocCompleted = selectedDoc && completedDocIds.has(selectedDoc.id);
@@ -802,14 +744,24 @@ const Documents = ({
         return <span className={`note-type-pill ${found.color}`}>{found.label}</span>;
     };
 
+    const isOfficeViewer = ["word", "excel", "slides"].includes(currentViewer);
+
     // Hàm render khung đọc tài liệu
     const renderDocumentViewer = (isInsideModal = false) => (
-        <div className={`preview-scroll-viewport ${currentViewer === "pdf" ? "pdf-mode" : ""}`}>
+        <div
+            className={`preview-scroll-viewport ${currentViewer === "pdf" ? "pdf-mode" : ""} ${
+                isOfficeViewer ? "force-light" : ""
+            }`}
+        >
             {/* 1. PDF */}
             {currentViewer === "pdf" && (
                 <div className="pdf-iframe-container">
                     <iframe
-                        src={pdfPreviewUrl ? `${pdfPreviewUrl}#scrollbar=0` : undefined}
+                        src={
+                            pdfPreviewUrl
+                                ? `${pdfPreviewUrl}#zoom=page-width&scrollbar=0&navpanes=0`
+                                : undefined
+                        }
                         title={selectedDoc.filename || selectedDoc.title}
                         className="pdf-iframe-view"
                     />
@@ -857,19 +809,39 @@ const Documents = ({
                                 <span>Loading text notes...</span>
                             </div>
                         ) : markdownViewMode === "code" || currentViewer === "text" ? (
-                            <pre className="md-code-raw markdown-source-editor">
-                                <code>
-                                    {currentViewer === "text"
-                                        ? previewContent || "Empty file content"
-                                        : renderMarkdownCode(
-                                              previewContent || "Empty file content",
-                                          )}
-                                </code>
-                            </pre>
+                            <div
+                                className={`academy-md-code ${
+                                    currentViewer === "text" ? "is-plain" : ""
+                                }`}
+                            >
+                                {currentViewer === "markdown" && (
+                                    <div className="academy-md-gutter" aria-hidden="true">
+                                        {Array.from({ length: markdownLineCount }, (_, index) => (
+                                            <span key={index}>{index + 1}</span>
+                                        ))}
+                                    </div>
+                                )}
+                                <pre className="md-code-raw markdown-source-editor">
+                                    {currentViewer === "text" ? (
+                                        <code>{markdownText}</code>
+                                    ) : (
+                                        <code
+                                            dangerouslySetInnerHTML={{
+                                                __html: `${markSearchInHtml(
+                                                    highlightMarkdownSource(markdownText),
+                                                )}\n`,
+                                            }}
+                                        />
+                                    )}
+                                </pre>
+                            </div>
                         ) : (
-                            <article className="markdown-rendered-paper">
-                                {renderMarkdownPreview(previewContent || "Empty file content")}
-                            </article>
+                            <article
+                                className="markdown-rendered-paper md-preview"
+                                dangerouslySetInnerHTML={{
+                                    __html: markSearchInHtml(markdownToHtml(markdownText)),
+                                }}
+                            />
                         )}
                     </div>
                 </div>
@@ -1208,9 +1180,6 @@ const Documents = ({
                                 onChange={(val) => setCourseFilter(val)}
                                 placeholder="All courses"
                             />
-                            <span className="filter-help-text">
-                                <Star size={12} /> Favorites are highlighted
-                            </span>
                         </div>
                     )}
 
@@ -1220,7 +1189,11 @@ const Documents = ({
                             <button type="button" onClick={handleBulkMarkCompleted}>
                                 <CheckCircle size={12} /> Đã học xong
                             </button>
-                            <button type="button" onClick={handleBulkDelete}>
+                            <button
+                                type="button"
+                                className="bulk-delete"
+                                onClick={requestBulkDelete}
+                            >
                                 <Trash2 size={12} /> Delete
                             </button>
                             <button
@@ -1345,9 +1318,9 @@ const Documents = ({
                                         </button>
                                         <button
                                             type="button"
-                                            className="btn-trash-doc"
-                                            title="Delete document"
-                                            onClick={(e) => handleDeleteDocument(doc.id, e)}
+                                    className="btn-trash-doc"
+                                    title="Delete document"
+                                    onClick={(e) => requestDeleteDocument(doc.id, e)}
                                         >
                                             <Trash2 size={12} />
                                         </button>
@@ -1366,7 +1339,7 @@ const Documents = ({
                 </div>
 
                 {/* CỘT PHẢI: XEM TRƯỚC TÀI LIỆU */}
-                <div className={`documents-preview-canvas theme-${readingTheme}`}>
+                <div className="documents-preview-canvas">
                     {selectedDoc ? (
                         <>
                             <div className="preview-top-toolbar">
@@ -1384,39 +1357,6 @@ const Documents = ({
                                 </div>
 
                                 <div className="preview-controls-cluster">
-                                    {/* Bộ chuyển màu nền bảo vệ mắt */}
-                                    <div
-                                        className="theme-toggle-cluster"
-                                        title="Chế độ màu nền đọc sách"
-                                    >
-                                        <button
-                                            type="button"
-                                            className={`btn-theme-glyph ${readingTheme === "light" ? "active" : ""}`}
-                                            onClick={() => setReadingTheme("light")}
-                                            title="Nền sáng"
-                                        >
-                                            <Sun size={13} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={`btn-theme-glyph sepia ${readingTheme === "sepia" ? "active" : ""}`}
-                                            onClick={() => setReadingTheme("sepia")}
-                                            title="Nền giấy ngà (Chống mỏi mắt)"
-                                        >
-                                            <Coffee size={13} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={`btn-theme-glyph dark ${readingTheme === "dark" ? "active" : ""}`}
-                                            onClick={() => setReadingTheme("dark")}
-                                            title="Nền tối dịu mắt"
-                                        >
-                                            <Moon size={13} />
-                                        </button>
-                                    </div>
-
-                                    <div className="toolbar-divider" />
-
                                     <div className="zoom-controls">
                                         <button
                                             type="button"
@@ -1863,6 +1803,33 @@ const Documents = ({
                     </div>
                 </div>
             )}
+
+            <Modal
+                isOpen={Boolean(deleteConfirm)}
+                onClose={() => setDeleteConfirm(null)}
+                title={deleteConfirm?.title || "Delete"}
+                size="sm"
+                footer={
+                    <>
+                        <button
+                            type="button"
+                            className="btn-cancel-dialog"
+                            onClick={() => setDeleteConfirm(null)}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            className="btn-danger-dialog"
+                            onClick={handleConfirmDelete}
+                        >
+                            Delete
+                        </button>
+                    </>
+                }
+            >
+                <p className="doc-delete-confirm-text">{deleteConfirm?.message}</p>
+            </Modal>
         </div>
     );
 };

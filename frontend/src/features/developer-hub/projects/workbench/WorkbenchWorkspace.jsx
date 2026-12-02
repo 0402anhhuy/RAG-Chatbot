@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Folder,
     FileText,
+    FileCode,
     RefreshCw,
     MoreVertical,
     Upload,
@@ -10,9 +11,9 @@ import {
     ChevronsUpDown,
     ChevronsDownUp,
     Search,
-    SplitSquareVertical,
     Plus,
     Maximize2,
+    Minimize2,
     RotateCw,
     MessageSquare,
     MessageCircleMore,
@@ -41,6 +42,10 @@ import {
     CheckCircle2,
     PanelsTopLeft,
     Layers,
+    AtSign,
+    Eye,
+    CodeXml,
+    PanelRight,
 } from "lucide-react";
 import { agentApi, chatApi, workflowApi, workbenchApi } from "@/api";
 
@@ -61,6 +66,7 @@ import { useAsyncData } from "@/hooks/useAsyncData.js";
 import WorkbenchFileTree from "@/features/developer-hub/projects/workbench/components/WorkbenchFileTree.jsx";
 import WorkbenchGalaxy from "@/features/developer-hub/projects/workbench/components/WorkbenchGalaxy.jsx";
 import GitMarkIcon from "@/features/developer-hub/projects/workbench/components/GitMarkIcon.jsx";
+import DocumentTypeIcon from "@/components/document-icon/DocumentTypeIcon.jsx";
 import {
     buildFileTree,
     collectExtensions,
@@ -70,6 +76,7 @@ import {
 } from "@/features/developer-hub/projects/workbench/helpers/fileTree.js";
 import { highlightCode } from "@/features/developer-hub/projects/workbench/helpers/syntax.js";
 import { markdownToHtml } from "@/features/developer-hub/projects/workbench/helpers/markdown.js";
+import "@/features/developer-hub/projects/workbench/helpers/markdown.css";
 import {
     buildTranscriptMarkdown,
     downloadTextFile,
@@ -100,6 +107,39 @@ const downloadBlob = (blob, filename) => {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 };
 
+// Nhãn ngôn ngữ hiển thị ở status bar editor
+const LANGUAGE_LABEL = {
+    markdown: "Markdown",
+    java: "Java",
+    javascript: "JavaScript",
+    typescript: "TypeScript",
+    python: "Python",
+    json: "JSON",
+    sql: "SQL",
+    html: "HTML",
+    css: "CSS",
+    xml: "XML",
+    yaml: "YAML",
+    shell: "Shell",
+    properties: "Properties",
+    plaintext: "Plain text",
+};
+
+/** Icon nhỏ theo loại file cho tab + file bar (md dùng badge chính thức). */
+const renderFileGlyph = (file, size = 13) => {
+    if (!file) return <FileText size={size} />;
+    const ext = String(file.path || file.name || "")
+        .split(".")
+        .pop()
+        ?.toLowerCase();
+    if (ext === "md" || ext === "markdown" || file.language === "markdown") {
+        return <DocumentTypeIcon ext="md" size={size + 2} labelled />;
+    }
+    if (file.name === ".gitignore") return <GitMarkIcon size={size} />;
+    if ((file.language || "plaintext") !== "plaintext") return <FileCode size={size} />;
+    return <FileText size={size} />;
+};
+
 const WorkbenchWorkspace = ({
     project = null,
     activeSubView = "ide",
@@ -127,14 +167,23 @@ const WorkbenchWorkspace = ({
     const [activeFile, setActiveFile] = useState(null);
     const [draft, setDraft] = useState("");
     const [savingFile, setSavingFile] = useState(false);
+    // Tab đang mở trong editor (pill ở đầu khung code)
+    const [openTabs, setOpenTabs] = useState([]);
+    // File .md có 2 chế độ: xem code / xem preview
+    const [editorMode, setEditorMode] = useState("code");
+    // File ghim vào khung chat bằng nút @
+    const [chatAttachments, setChatAttachments] = useState([]);
+    const [cursor, setCursor] = useState({ line: 1, col: 1 });
     const fileInputRef = useRef(null);
     const folderInputRef = useRef(null);
+    const filesSearchRef = useRef(null);
     const preRef = useRef(null);
     const gutterRef = useRef(null);
 
     // -------------------------------------------------- resizable IDE columns
-    const [filesWidth, setFilesWidth] = useState(280);
-    const [chatWidth, setChatWidth] = useState(440);
+    const [filesWidth, setFilesWidth] = useState(250);
+    const [chatWidth, setChatWidth] = useState(420);
+    const [isChatPaneOpen, setIsChatPaneOpen] = useState(true);
 
     // Chat panel dùng chung cho cột 3 của IDE và cho tab Chat riêng
 
@@ -203,8 +252,11 @@ const WorkbenchWorkspace = ({
     const [canvasFilter, setCanvasFilter] = useState("");
     const [canvasNodes, setCanvasNodes] = useState([]);
     const [canvasZoom, setCanvasZoom] = useState(1);
+    const [canvasPan, setCanvasPan] = useState({ x: 0, y: 0 });
+    const [canvasPanning, setCanvasPanning] = useState(false);
     const [canvasDragOver, setCanvasDragOver] = useState(false);
     const canvasGridRef = useRef(null);
+    const canvasPanStartRef = useRef(null);
 
     const activeConversation =
         conversations.find((item) => item.id === activeConversationId) || null;
@@ -222,6 +274,14 @@ const WorkbenchWorkspace = ({
     );
 
     const isDirty = activeFile ? draft !== (activeFile.content ?? "") : false;
+    // File markdown có thêm 2 chế độ xem code / xem preview
+    const isMarkdownFile =
+        Boolean(activeFile) &&
+        (activeFile.language === "markdown" ||
+            /\.(md|markdown)$/i.test(activeFile.path || activeFile.name || ""));
+    const languageLabel = activeFile
+        ? LANGUAGE_LABEL[languageOfPath(activeFile.path)] || "Plain text"
+        : "";
 
     // Preview có highlight syntax cho layer dưới editor
     const highlightedCode = useMemo(
@@ -418,16 +478,101 @@ const WorkbenchWorkspace = ({
     );
 
     // -------------------------------------------------------- file handlers
-    const handleOpenFile = async (node) => {
+    const loadFileIntoEditor = async (node) => {
         if (!projectId || !node?.id) return;
-        if (isDirty && activeFile && !window.confirm("Discard unsaved changes?")) return;
         try {
             const content = await workbenchApi.getFile(projectId, node.id);
             setActiveFile(content);
             setDraft(content.content ?? "");
+            setEditorMode("code");
+            setCursor({ line: 1, col: 1 });
+            setOpenTabs((prev) =>
+                prev.some((tab) => tab.id === content.id)
+                    ? prev
+                    : [
+                          ...prev,
+                          {
+                              id: content.id,
+                              name: content.name,
+                              path: content.path,
+                              language: content.language,
+                          },
+                      ],
+            );
         } catch (err) {
             showToast(err.message || "Unable to open the file.", "error");
         }
+    };
+
+    const handleOpenFile = async (node) => {
+        if (!projectId || !node?.id) return;
+        if (isDirty && activeFile && !window.confirm("Discard unsaved changes?")) return;
+        await loadFileIntoEditor(node);
+    };
+
+    // Đóng tab: nếu là tab đang mở thì chuyển sang tab bên cạnh
+    const handleCloseTab = async (tab) => {
+        const isActive = activeFile?.id === tab.id;
+        if (isActive && isDirty && !window.confirm("Discard unsaved changes?")) return;
+
+        const nextTabs = openTabs.filter((item) => item.id !== tab.id);
+        setOpenTabs(nextTabs);
+        if (!isActive) return;
+
+        const neighbour = nextTabs[nextTabs.length - 1] || null;
+        if (neighbour) {
+            await loadFileIntoEditor(neighbour);
+        } else {
+            setActiveFile(null);
+            setDraft("");
+            setCursor({ line: 1, col: 1 });
+        }
+    };
+
+    const handleReloadFile = async () => {
+        if (!activeFile) return;
+        if (isDirty && !window.confirm("Discard unsaved changes?")) return;
+        await loadFileIntoEditor(activeFile);
+    };
+
+    const handleDownloadFile = () => {
+        if (!activeFile) return;
+        const blob = new Blob([draft], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = activeFile.name || "file";
+        link.click();
+        URL.revokeObjectURL(url);
+    };
+
+    // Ghim file đang mở vào khung chat (nút @)
+    const handleAttachToChat = () => {
+        if (!activeFile) return;
+        setChatAttachments((prev) =>
+            prev.some((item) => item.id === activeFile.id)
+                ? prev
+                : [
+                      ...prev,
+                      {
+                          id: activeFile.id,
+                          name: activeFile.name,
+                          path: activeFile.path,
+                      },
+                  ],
+        );
+    };
+
+    const handleRemoveAttachment = (fileId) =>
+        setChatAttachments((prev) => prev.filter((item) => item.id !== fileId));
+
+    // Vị trí con trỏ cho status bar (Ln, Col)
+    const updateCursor = (el) => {
+        if (!el) return;
+        const pos = el.selectionStart ?? 0;
+        const before = String(el.value || "").slice(0, pos);
+        const lastBreak = before.lastIndexOf("\n");
+        setCursor({ line: before.split("\n").length, col: pos - lastBreak });
     };
 
     // Mở file từ view khác (Galaxy / Changes): quay về IDE rồi load nội dung
@@ -505,10 +650,19 @@ const WorkbenchWorkspace = ({
     const handleDeleteFile = async () => {
         if (!projectId || !activeFile) return;
         try {
+            const deletedId = activeFile.id;
             await workbenchApi.deleteFile(projectId, activeFile.id);
-            setFiles((prev) => prev.filter((file) => file.id !== activeFile.id));
-            setActiveFile(null);
-            setDraft("");
+            setFiles((prev) => prev.filter((file) => file.id !== deletedId));
+            const nextTabs = openTabs.filter((tab) => tab.id !== deletedId);
+            setOpenTabs(nextTabs);
+            const neighbour = nextTabs[nextTabs.length - 1] || null;
+            if (neighbour) {
+                loadFileIntoEditor(neighbour);
+            } else {
+                setActiveFile(null);
+                setDraft("");
+            }
+            setChatAttachments((prev) => prev.filter((item) => item.id !== deletedId));
             showToast("File deleted.", "success");
         } catch (err) {
             showToast(err.message || "Unable to delete the file.", "error");
@@ -693,11 +847,17 @@ const WorkbenchWorkspace = ({
 
     // Gửi prompt: đảm bảo có conversation, rồi đẩy vào agent stream (một kết nối).
     const handleSendPrompt = async (overrideText, overrideConversationId) => {
-        const content = String(overrideText ?? prompt).trim();
-        if (!content) {
+        const text = String(overrideText ?? prompt).trim();
+        if (!text) {
             showToast("Type a message first.", "info");
             return;
         }
+        // File ghim bằng nút @ → gửi kèm danh sách đường dẫn làm ngữ cảnh
+        const context =
+            chatAttachments.length > 0
+                ? `${chatAttachments.map((item) => `@${item.path}`).join(" ")}\n\n`
+                : "";
+        const content = `${context}${text}`;
         // Chưa có conversation (vừa mở tab Workbench) → tự tạo rồi gửi luôn
         const conversationId =
             overrideConversationId || activeConversationId || (await ensureConversation());
@@ -706,6 +866,7 @@ const WorkbenchWorkspace = ({
             return;
         }
         setPrompt("");
+        if (!overrideText) setChatAttachments([]);
         setSettings((prev) => (prev ? { ...prev } : prev));
         await agentSend(content);
     };
@@ -908,10 +1069,43 @@ const WorkbenchWorkspace = ({
         if (!rect) return;
         placeCanvasNode(
             payload,
-            (event.clientX - rect.left) / canvasZoom - 110,
-            (event.clientY - rect.top) / canvasZoom - 30,
+            (event.clientX - rect.left - canvasPan.x) / canvasZoom - 110,
+            (event.clientY - rect.top - canvasPan.y) / canvasZoom - 30,
         );
         showToast(`${payload.name} added to the canvas.`, "success");
+    };
+
+    // Giữ chuột trái trên nền canvas để kéo (pan) toàn bộ sơ đồ.
+    const handleCanvasPointerDown = (event) => {
+        if (event.button !== 0) return;
+        if (event.target.closest?.("button, a, input, textarea, select, .wb-canvas-tools")) {
+            return;
+        }
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        canvasPanStartRef.current = {
+            pointerId: event.pointerId,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            x: canvasPan.x,
+            y: canvasPan.y,
+        };
+        setCanvasPanning(true);
+    };
+
+    const handleCanvasPointerMove = (event) => {
+        const start = canvasPanStartRef.current;
+        if (!start || start.pointerId !== event.pointerId) return;
+        setCanvasPan({
+            x: start.x + (event.clientX - start.clientX),
+            y: start.y + (event.clientY - start.clientY),
+        });
+    };
+
+    const handleCanvasPointerEnd = (event) => {
+        const start = canvasPanStartRef.current;
+        if (!start || start.pointerId !== event.pointerId) return;
+        canvasPanStartRef.current = null;
+        setCanvasPanning(false);
     };
 
     const handleCanvasAdd = (item) => {
@@ -1083,7 +1277,7 @@ const WorkbenchWorkspace = ({
                         }
                         onClick={() => onSubViewChange?.(isStandalone ? "ide" : "chat")}
                     >
-                        <Maximize2 size={13} />
+                        {isStandalone ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                     </button>
                     <button
                         type="button"
@@ -1161,7 +1355,6 @@ const WorkbenchWorkspace = ({
                 <ChatThread
                     agent={agent}
                     showHeader={false}
-                    showTrace={isStandalone}
                     emptyState={
                         <ChatWelcome
                             userName={firstName}
@@ -1268,6 +1461,28 @@ const WorkbenchWorkspace = ({
                 )}
 
                 <div className="prompt-input-surface-box">
+                    {chatAttachments.length > 0 && (
+                        <div className="prompt-attachment-row">
+                            {chatAttachments.map((file) => (
+                                <span
+                                    key={file.id}
+                                    className="prompt-attachment-pill"
+                                    title={file.path}
+                                >
+                                    {renderFileGlyph(file, 12)}
+                                    <span className="prompt-attachment-name">{file.name}</span>
+                                    <button
+                                        type="button"
+                                        className="prompt-attachment-remove"
+                                        title="Remove attachment"
+                                        onClick={() => handleRemoveAttachment(file.id)}
+                                    >
+                                        <X size={11} />
+                                    </button>
+                                </span>
+                            ))}
+                        </div>
+                    )}
                     <textarea
                         className="wb-prompt-textarea"
                         placeholder="Type a prompt… (! agents, / skills, # workflows, @ files, ↑ history, ? help)"
@@ -1475,7 +1690,9 @@ const WorkbenchWorkspace = ({
                 <div
                     className="workbench-three-col-layout"
                     style={{
-                        gridTemplateColumns: `${filesWidth}px 3px minmax(0, 1fr) 3px ${chatWidth}px`,
+                        gridTemplateColumns: isChatPaneOpen
+                            ? `${filesWidth}px 3px minmax(280px, 1fr) 3px ${chatWidth}px`
+                            : `${filesWidth}px 3px minmax(280px, 1fr)`,
                     }}
                 >
                     {/* CỘT 1: FILES EXPLORER */}
@@ -1606,6 +1823,7 @@ const WorkbenchWorkspace = ({
                             <div className="wb-files-search">
                                 <Search size={12} />
                                 <input
+                                    ref={filesSearchRef}
                                     type="text"
                                     placeholder="Search files..."
                                     value={fileSearch}
@@ -1707,118 +1925,259 @@ const WorkbenchWorkspace = ({
 
                     {/* CỘT 2: EDITOR VIEWPORT */}
                     <div className="wb-column-editor-pane">
-                        <div className="wb-pane-header-row">
-                            <div className="wb-pane-title-group">
-                                {activeFile?.name === ".gitignore" ? (
-                                    <GitMarkIcon size={14} />
-                                ) : (
-                                    <SplitSquareVertical size={14} />
+                        {/* Tab bar: pill các file đang mở */}
+                        <div className="wb-editor-tabbar">
+                            <div className="wb-editor-tabs" role="tablist" aria-label="Open files">
+                                {openTabs.length === 0 && (
+                                    <span className="wb-editor-tabs-empty">No file open</span>
                                 )}
-                                <span>{activeFile ? activeFile.name : "No file open"}</span>
-                                {isDirty && (
-                                    <span className="wb-dirty-dot" title="Unsaved changes" />
-                                )}
+                                {openTabs.map((tab) => {
+                                    const isActiveTab = activeFile?.id === tab.id;
+                                    return (
+                                        <div
+                                            key={tab.id}
+                                            className={`wb-editor-tab ${isActiveTab ? "is-active" : ""}`}
+                                        >
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={isActiveTab}
+                                                className="wb-editor-tab-main"
+                                                title={tab.path}
+                                                onClick={() => handleOpenFile(tab)}
+                                            >
+                                                {renderFileGlyph(tab)}
+                                                <span className="wb-editor-tab-name">
+                                                    {tab.name}
+                                                </span>
+                                                {isActiveTab && isDirty && (
+                                                    <span
+                                                        className="wb-dirty-dot"
+                                                        title="Unsaved changes"
+                                                    />
+                                                )}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="wb-editor-tab-close"
+                                                title="Close tab"
+                                                onClick={() => handleCloseTab(tab)}
+                                            >
+                                                <X size={11} />
+                                            </button>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                            <div className="wb-header-right-controls">
-                                {activeFile && (
-                                    <>
-                                        <button
-                                            type="button"
-                                            className="btn-icon-ghost"
-                                            data-tooltip="Save file"
-                                            data-shortcut="Mod+S"
-                                            onClick={handleSaveFile}
-                                            disabled={!isDirty || savingFile}
-                                        >
-                                            {savingFile ? (
-                                                <Loader2 size={13} className="wb-spin" />
-                                            ) : (
-                                                <Save size={13} />
-                                            )}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="btn-icon-ghost"
-                                            title="Delete file"
-                                            onClick={handleDeleteFile}
-                                        >
-                                            <Trash2 size={13} />
-                                        </button>
-                                    </>
-                                )}
+                            <div className="wb-editor-tabbar-actions">
+                                <button
+                                    type="button"
+                                    className="btn-icon-ghost"
+                                    title="Search files"
+                                    onClick={() => filesSearchRef.current?.focus()}
+                                >
+                                    <Search size={14} />
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`btn-icon-ghost ${
+                                        isChatPaneOpen ? "is-active" : ""
+                                    }`}
+                                    title={
+                                        isChatPaneOpen
+                                            ? "Hide conversation panel"
+                                            : "Show conversation panel"
+                                    }
+                                    onClick={() => setIsChatPaneOpen((open) => !open)}
+                                >
+                                    <PanelRight size={14} />
+                                </button>
                             </div>
                         </div>
-                        <div className="editor-sub-breadcrumb">
-                            {activeFile
-                                ? `${activeFile.path} · ${languageOfPath(activeFile.path)} · ${formatBytes(
-                                      activeFile.sizeBytes,
-                                  )}`
-                                : "Select a file to view"}
+
+                        {/* File bar: tên file + hành động trên file đang mở */}
+                        <div className="wb-editor-filebar">
+                            <div className="wb-editor-filebar-name">
+                                {renderFileGlyph(activeFile, 14)}
+                                <span>{activeFile ? activeFile.name : "No file open"}</span>
+                            </div>
+
+                            {activeFile && (
+                                <div className="wb-editor-filebar-actions">
+                                    <button
+                                        type="button"
+                                        className="btn-icon-ghost"
+                                        data-tooltip="Save file"
+                                        data-shortcut="Mod+S"
+                                        onClick={handleSaveFile}
+                                        disabled={!isDirty || savingFile}
+                                    >
+                                        {savingFile ? (
+                                            <Loader2 size={14} className="wb-spin" />
+                                        ) : (
+                                            <Save size={14} />
+                                        )}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn-icon-ghost"
+                                        title="Reload from workspace"
+                                        onClick={handleReloadFile}
+                                    >
+                                        <RotateCw size={14} />
+                                    </button>
+
+                                    {isMarkdownFile && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className={`btn-icon-ghost ${
+                                                    editorMode === "preview" ? "is-active" : ""
+                                                }`}
+                                                title="Preview markdown"
+                                                onClick={() => setEditorMode("preview")}
+                                            >
+                                                <Eye size={14} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className={`btn-icon-ghost ${
+                                                    editorMode === "code" ? "is-active" : ""
+                                                }`}
+                                                title="View code"
+                                                onClick={() => setEditorMode("code")}
+                                            >
+                                                <CodeXml size={14} />
+                                            </button>
+                                        </>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        className="btn-icon-ghost"
+                                        title="Attach this file to the chat"
+                                        onClick={handleAttachToChat}
+                                    >
+                                        <AtSign size={14} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn-icon-ghost"
+                                        title="Download file"
+                                        onClick={handleDownloadFile}
+                                    >
+                                        <Download size={14} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn-icon-ghost danger"
+                                        title="Delete file"
+                                        onClick={handleDeleteFile}
+                                    >
+                                        <Trash2 size={14} />
+                                    </button>
+                                </div>
+                            )}
                         </div>
 
                         {activeFile ? (
                             <div className="wb-editor-surface">
-                                <div className="wb-editor-body">
+                                {isMarkdownFile && editorMode === "preview" ? (
                                     <div
-                                        className="wb-code-gutter"
-                                        ref={gutterRef}
-                                        aria-hidden="true"
-                                    >
-                                        {Array.from({ length: draftLineCount }, (_, index) => (
-                                            <span key={index}>{index + 1}</span>
-                                        ))}
-                                    </div>
-                                    <div className="wb-code-layer">
-                                        <pre
-                                            className="wb-code-highlight"
-                                            ref={preRef}
+                                        className="wb-md-preview md-preview"
+                                        dangerouslySetInnerHTML={{
+                                            __html: markdownToHtml(draft),
+                                        }}
+                                    />
+                                ) : (
+                                    <div className="wb-editor-body">
+                                        <div
+                                            className="wb-code-gutter"
+                                            ref={gutterRef}
                                             aria-hidden="true"
                                         >
-                                            <code
-                                                dangerouslySetInnerHTML={{
-                                                    __html: `${highlightedCode}\n`,
+                                            {Array.from(
+                                                { length: draftLineCount },
+                                                (_, index) => (
+                                                    <span key={index}>{index + 1}</span>
+                                                ),
+                                            )}
+                                        </div>
+                                        <div className="wb-code-layer">
+                                            <pre
+                                                className="wb-code-highlight"
+                                                ref={preRef}
+                                                aria-hidden="true"
+                                            >
+                                                <code
+                                                    dangerouslySetInnerHTML={{
+                                                        __html: `${highlightedCode}\n`,
+                                                    }}
+                                                />
+                                            </pre>
+                                            <textarea
+                                                className="wb-editor-textarea"
+                                                spellCheck={false}
+                                                wrap="off"
+                                                value={draft}
+                                                onChange={(event) =>
+                                                    setDraft(event.target.value)
+                                                }
+                                                onSelect={(event) =>
+                                                    updateCursor(event.currentTarget)
+                                                }
+                                                onKeyUp={(event) =>
+                                                    updateCursor(event.currentTarget)
+                                                }
+                                                onClick={(event) =>
+                                                    updateCursor(event.currentTarget)
+                                                }
+                                                onScroll={handleEditorScroll}
+                                                onKeyDown={(event) => {
+                                                    if (
+                                                        (event.ctrlKey || event.metaKey) &&
+                                                        event.key === "s"
+                                                    ) {
+                                                        event.preventDefault();
+                                                        handleSaveFile();
+                                                        return;
+                                                    }
+                                                    // Tab chèn 2 space thay vì đổi focus
+                                                    if (event.key === "Tab") {
+                                                        event.preventDefault();
+                                                        const el = event.target;
+                                                        const start = el.selectionStart;
+                                                        const end = el.selectionEnd;
+                                                        const next = `${draft.slice(
+                                                            0,
+                                                            start,
+                                                        )}  ${draft.slice(end)}`;
+                                                        setDraft(next);
+                                                        requestAnimationFrame(() => {
+                                                            el.selectionStart = start + 2;
+                                                            el.selectionEnd = start + 2;
+                                                        });
+                                                    }
                                                 }}
                                             />
-                                        </pre>
-                                        <textarea
-                                            className="wb-editor-textarea"
-                                            spellCheck={false}
-                                            wrap="off"
-                                            value={draft}
-                                            onChange={(event) => setDraft(event.target.value)}
-                                            onScroll={handleEditorScroll}
-                                            onKeyDown={(event) => {
-                                                if (
-                                                    (event.ctrlKey || event.metaKey) &&
-                                                    event.key === "s"
-                                                ) {
-                                                    event.preventDefault();
-                                                    handleSaveFile();
-                                                    return;
-                                                }
-                                                // Tab chèn 2 space thay vì đổi focus
-                                                if (event.key === "Tab") {
-                                                    event.preventDefault();
-                                                    const el = event.target;
-                                                    const start = el.selectionStart;
-                                                    const end = el.selectionEnd;
-                                                    const next = `${draft.slice(0, start)}  ${draft.slice(end)}`;
-                                                    setDraft(next);
-                                                    requestAnimationFrame(() => {
-                                                        el.selectionStart = start + 2;
-                                                        el.selectionEnd = start + 2;
-                                                    });
-                                                }
-                                            }}
-                                        />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
+
                                 <div className="wb-editor-statusbar">
-                                    <span>
-                                        {draftLineCount} lines ·{" "}
-                                        {formatBytes(new Blob([draft]).size)}
+                                    <span className="wb-status-group">
+                                        <span>
+                                            Ln {cursor.line}, Col {cursor.col}
+                                        </span>
+                                        <span>{draftLineCount} lines</span>
+                                        <span>{formatBytes(new Blob([draft]).size)}</span>
+                                        {isDirty && <span className="wb-status-dirty">Edited</span>}
                                     </span>
-                                    <span>{isDirty ? "Unsaved changes" : "Saved"}</span>
+                                    <span className="wb-status-group">
+                                        <span>UTF-8</span>
+                                        <span>LF</span>
+                                        <span className="wb-status-lang">{languageLabel}</span>
+                                    </span>
                                 </div>
                             </div>
                         ) : (
@@ -1829,17 +2188,21 @@ const WorkbenchWorkspace = ({
                         )}
                     </div>
 
-                    {/* Tay nầm kéo giãn cột Editor ↔ Chat */}
-                    <div
-                        className="wb-col-resizer"
-                        role="separator"
-                        aria-orientation="vertical"
-                        title="Drag to resize"
-                        onPointerDown={startResize("chat")}
-                    />
+                    {isChatPaneOpen && (
+                        <>
+                            {/* Tay nầm kéo giãn cột Editor ↔ Chat */}
+                            <div
+                                className="wb-col-resizer"
+                                role="separator"
+                                aria-orientation="vertical"
+                                title="Drag to resize"
+                                onPointerDown={startResize("chat")}
+                            />
 
-                    {/* CỘT 3: CHAT CONTROLS */}
-                    {renderChatPanel({ isStandalone: false })}
+                            {/* CỘT 3: CHAT CONTROLS */}
+                            {renderChatPanel({ isStandalone: false })}
+                        </>
+                    )}
                 </div>
             )}
 
@@ -1980,18 +2343,29 @@ const WorkbenchWorkspace = ({
 
                         <div
                             ref={canvasGridRef}
-                            className={`wb-canvas-grid ${canvasDragOver ? "drop-active" : ""}`}
-                            style={{ backgroundSize: `${22 * canvasZoom}px ${22 * canvasZoom}px` }}
+                            className={`wb-canvas-grid ${canvasDragOver ? "drop-active" : ""} ${
+                                canvasPanning ? "is-panning" : ""
+                            }`}
+                            style={{
+                                backgroundSize: `${22 * canvasZoom}px ${22 * canvasZoom}px`,
+                                backgroundPosition: `${canvasPan.x}px ${canvasPan.y}px`,
+                            }}
                             onDragOver={(event) => {
                                 event.preventDefault();
                                 setCanvasDragOver(true);
                             }}
                             onDragLeave={() => setCanvasDragOver(false)}
                             onDrop={handleCanvasDrop}
+                            onPointerDown={handleCanvasPointerDown}
+                            onPointerMove={handleCanvasPointerMove}
+                            onPointerUp={handleCanvasPointerEnd}
+                            onPointerCancel={handleCanvasPointerEnd}
                         >
                             <div
                                 className="wb-canvas-world"
-                                style={{ transform: `scale(${canvasZoom})` }}
+                                style={{
+                                    transform: `translate(${canvasPan.x}px, ${canvasPan.y}px) scale(${canvasZoom})`,
+                                }}
                             >
                                 {canvasNodes.length ? (
                                     canvasNodes.map((node) => {
@@ -2102,8 +2476,11 @@ const WorkbenchWorkspace = ({
                                 </button>
                                 <button
                                     type="button"
-                                    title="Reset zoom"
-                                    onClick={() => setCanvasZoom(1)}
+                                    title="Reset view"
+                                    onClick={() => {
+                                        setCanvasZoom(1);
+                                        setCanvasPan({ x: 0, y: 0 });
+                                    }}
                                 >
                                     <RotateCcw size={13} />
                                 </button>

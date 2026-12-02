@@ -402,7 +402,6 @@
 
 .input-with-icon input:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
 }
 
 .input-with-icon input::placeholder {

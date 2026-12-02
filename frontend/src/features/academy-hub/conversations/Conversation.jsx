@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     Plus,
-    FileSpreadsheet,
     Presentation,
     Send,
     Bot,
     User,
     Sparkles,
     BookOpen,
-    HelpCircle,
+    FileText,
+    ListChecks,
     Layers,
+    Network,
+    Table2,
     Share2,
     CheckSquare,
     Square,
@@ -32,17 +34,30 @@ import { useAsyncData } from "@/hooks/useAsyncData.js";
 import "@/features/academy-hub/conversations/Conversation.css";
 import { getSessionUser } from "@/lib/session";
 
+// Icon theo đúng chức năng của từng Studio tool. Key theo id (hợp đồng với BE)
+// và cả tên icon BE trả về để không lệch khi BE đổi tên.
 const TOOL_ICONS = {
-    summary: Sparkles,
+    summary: FileText,
+    "file-text": FileText,
     flashcards: Layers,
-    quiz: HelpCircle,
-    mindmap: Globe,
+    layers: Layers,
+    quiz: ListChecks,
+    "list-checks": ListChecks,
+    mindmap: Network,
+    network: Network,
     presentation: Presentation,
-    datatable: FileSpreadsheet,
+    datatable: Table2,
+    table: Table2,
 };
 
 const thinkingOf = (message) =>
     message?.thinking ?? message?.reasoning ?? message?.reasoningContent ?? "";
+
+const SUGGESTED_PROMPTS = [
+    "Tóm tắt những ý chính trong tài liệu",
+    "Tạo 10 câu hỏi ôn tập từ nguồn đã chọn",
+    "Giải thích khái niệm khó nhất trong tài liệu",
+];
 
 const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null }) => {
     const sessionUser = getSessionUser();
@@ -70,11 +85,11 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
 
     const messagesEndRef = useRef(null);
     const fileUploadRef = useRef(null);
+    const composerRef = useRef(null);
 
     const sources = notebook?.sources || [];
     const messages = notebook?.messages || [];
     const notes = notebook?.notes || [];
-    const tools = notebook?.tools || [];
     const activeSourceCount = notebook?.activeSourceCount || 0;
     const isAllSelected = sources.length > 0 && sources.every((source) => source.checked);
 
@@ -150,6 +165,15 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
         },
     );
 
+    // Catalog tool lấy từ API riêng (DB-backed); fallback về tools trong
+    // notebook để grid vẫn hiện ngay khi request catalog chưa xong.
+    const { data: toolCatalog } = useAsyncData(
+        () => studyApi.listTools(),
+        [sessionUser?.id],
+        { enabled: Boolean(sessionUser?.id) },
+    );
+    const tools = (toolCatalog?.length ? toolCatalog : notebook?.tools) || [];
+
     const attachedDocumentId = initialDocument?.id || null;
     useEffect(() => {
         if (!attachedDocumentId || !notebook?.sessionId) return;
@@ -173,7 +197,7 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [messages.length]);
+    }, [messages.length, sending]);
 
     const requireSession = () => {
         if (!notebook?.sessionId) {
@@ -316,6 +340,11 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
         }
     };
 
+    const handleSuggestion = (text) => {
+        setInputText(text);
+        composerRef.current?.focus();
+    };
+
     const handleCopyText = async (id, text) => {
         try {
             await navigator.clipboard.writeText(text);
@@ -395,7 +424,8 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
 
                     <div className="tools-buttons-grid">
                         {tools.map((tool) => {
-                            const Icon = TOOL_ICONS[tool.icon] || Sparkles;
+                            const Icon =
+                                TOOL_ICONS[tool.icon] || TOOL_ICONS[tool.id] || Sparkles;
                             return (
                                 <button
                                     key={tool.id}
@@ -463,116 +493,183 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
                     <div className="chat-messages-scroll-area">
                         <div className="notebook-overview-card">
                             <div className="notebook-book-emblem">
-                                <BookOpen size={30} />
+                                <BookOpen size={20} />
                             </div>
-                            <h3>{notebook?.title || "Vocabulary"}</h3>
-                            <p className="overview-meta-line">
-                                {activeSourceCount} nguồn • Đã kết nối với trợ lý học tập
-                            </p>
+                            <div className="overview-headings">
+                                <h3>{notebook?.title || "Study Workspace"}</h3>
+                                <p className="overview-meta-line">
+                                    <span className="session-live-dot" aria-hidden="true" />
+                                    {activeSourceCount} nguồn đang áp dụng · Đã kết nối với
+                                    trợ lý học tập
+                                </p>
+                            </div>
                             <button
                                 type="button"
-                                className="btn-copy-bubble"
+                                className="btn-session-refresh"
                                 title="Tải lại notebook"
+                                aria-label="Tải lại notebook"
                                 onClick={handleReload}
                             >
-                                <RotateCcw size={12} />
+                                <RotateCcw size={14} />
                             </button>
                         </div>
 
-                        <div className="chat-dialogue-stream">
+                        <div className="chat-dialogue-stream" role="log" aria-live="polite">
                             {loading && messages.length === 0 && (
-                                <div className="chat-bubble-row ai">
+                                <div className="chat-bubble-row ai is-typing">
                                     <div className="bubble-avatar-box">
                                         <Bot size={15} />
                                     </div>
                                     <div className="bubble-body-column">
-                                        <div className="bubble-text-box">
-                                            <p>Đang mở notebook...</p>
+                                        <div className="bubble-meta-info">
+                                            <strong>AI Tutor</strong>
+                                            <span>đang mở notebook…</span>
+                                        </div>
+                                        <div className="typing-bubble" aria-label="Đang mở notebook">
+                                            <span />
+                                            <span />
+                                            <span />
                                         </div>
                                     </div>
                                 </div>
                             )}
 
                             {!loading && messages.length === 0 && (
-                                <div className="chat-bubble-row ai">
-                                    <div className="bubble-avatar-box">
-                                        <Bot size={15} />
+                                <div className="chat-empty-state">
+                                    <div className="chat-empty-emblem">
+                                        <BookOpen size={24} />
                                     </div>
-                                    <div className="bubble-body-column">
-                                        <div className="bubble-text-box">
-                                            <p>
-                                                Notebook chưa có tin nhắn. Thêm nguồn tài liệu ở cột
-                                                bên phải rồi đặt câu hỏi để bắt đầu.
-                                            </p>
-                                        </div>
+                                    <h3>Sẵn sàng học cùng bạn</h3>
+                                    <p>
+                                        Thêm nguồn tài liệu ở cột bên phải rồi đặt câu hỏi. AI Tutor
+                                        sẽ trả lời dựa trên đúng tài liệu của bạn.
+                                    </p>
+                                    <div className="chat-empty-suggestions">
+                                        {SUGGESTED_PROMPTS.map((prompt) => (
+                                            <button
+                                                key={prompt}
+                                                type="button"
+                                                className="chat-suggestion-chip"
+                                                onClick={() => handleSuggestion(prompt)}
+                                            >
+                                                <Sparkles size={12} />
+                                                {prompt}
+                                            </button>
+                                        ))}
                                     </div>
                                 </div>
                             )}
 
-                            {messages.map((msg) => (
-                                <div key={msg.id} className={`chat-bubble-row ${msg.sender}`}>
+                            {messages.map((msg, index) => {
+                                const isAi = msg.sender === "ai";
+                                const isContinuation =
+                                    index > 0 && messages[index - 1].sender === msg.sender;
+                                return (
+                                    <div
+                                        key={msg.id}
+                                        className={`chat-bubble-row ${msg.sender}${isContinuation ? " is-continuation" : ""}`}
+                                    >
+                                        <div className="bubble-avatar-box">
+                                            {isAi ? <Bot size={15} /> : <User size={15} />}
+                                        </div>
+                                        <div className="bubble-body-column">
+                                            <div className="bubble-meta-info">
+                                                {isContinuation ? (
+                                                    <span className="bubble-meta-time">
+                                                        {msg.timestamp}
+                                                    </span>
+                                                ) : (
+                                                    <>
+                                                        <strong>{isAi ? "AI Tutor" : "Bạn"}</strong>
+                                                        <span>{msg.timestamp}</span>
+                                                    </>
+                                                )}
+                                            </div>
+                                            <div
+                                                className={`bubble-text-box ${isAi ? "is-ai" : "is-user"}`}
+                                            >
+                                                {thinkingOf(msg) ? (
+                                                    <ThinkingCard
+                                                        text={String(thinkingOf(msg))}
+                                                        status="success"
+                                                        className="bubble-thinking-card"
+                                                    />
+                                                ) : null}
+                                                <p>{msg.text}</p>
+                                                {msg.citations?.length > 0 && (
+                                                    <div className="message-citations">
+                                                        <div className="citations-heading">
+                                                            <FileText size={12} />
+                                                            <strong>Nguồn tham khảo</strong>
+                                                        </div>
+                                                        {msg.citations.map((citation, index) => (
+                                                            <div
+                                                                className="message-citation"
+                                                                key={`${citation.chunk_id || citation.document_id || "source"}-${index}`}
+                                                            >
+                                                                <span>
+                                                                    {citation.file_name || "Tài liệu"}
+                                                                    {citation.page != null
+                                                                        ? ` · trang ${citation.page}`
+                                                                        : ""}
+                                                                </span>
+                                                                {citation.snippet && (
+                                                                    <small>{citation.snippet}</small>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {isAi && (
+                                                <div className="message-actions">
+                                                    <button
+                                                        type="button"
+                                                        className={`btn-message-action${copiedMsgId === msg.id ? " is-copied" : ""}`}
+                                                        onClick={() =>
+                                                            handleCopyText(msg.id, msg.text)
+                                                        }
+                                                        aria-label="Sao chép nội dung"
+                                                    >
+                                                        {copiedMsgId === msg.id ? (
+                                                            <Check size={13} />
+                                                        ) : (
+                                                            <Copy size={13} />
+                                                        )}
+                                                        <span>
+                                                            {copiedMsgId === msg.id
+                                                                ? "Đã sao chép"
+                                                                : "Sao chép"}
+                                                        </span>
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+
+                            {sending && (
+                                <div className="chat-bubble-row ai is-typing">
                                     <div className="bubble-avatar-box">
-                                        {msg.sender === "ai" ? (
-                                            <Bot size={15} />
-                                        ) : (
-                                            <User size={15} />
-                                        )}
+                                        <Bot size={15} />
                                     </div>
                                     <div className="bubble-body-column">
                                         <div className="bubble-meta-info">
-                                            <strong>
-                                                {msg.sender === "ai" ? "AI Tutor" : "Bạn"}
-                                            </strong>
-                                            <span>{msg.timestamp}</span>
+                                            <strong>AI Tutor</strong>
+                                            <span>đang soạn…</span>
                                         </div>
-                                        <div className="bubble-text-box">
-                                            {thinkingOf(msg) ? (
-                                                <ThinkingCard
-                                                    text={String(thinkingOf(msg))}
-                                                    status="success"
-                                                    className="bubble-thinking-card"
-                                                />
-                                            ) : null}
-                                            <p>{msg.text}</p>
-                                            {msg.citations?.length > 0 && (
-                                                <div className="message-citations">
-                                                    <strong>Nguồn tham khảo</strong>
-                                                    {msg.citations.map((citation, index) => (
-                                                        <div
-                                                            className="message-citation"
-                                                            key={`${citation.chunk_id || citation.document_id || "source"}-${index}`}
-                                                        >
-                                                            <span>
-                                                                {citation.file_name || "Tài liệu"}
-                                                                {citation.page != null
-                                                                    ? ` · trang ${citation.page}`
-                                                                    : ""}
-                                                            </span>
-                                                            {citation.snippet && (
-                                                                <small>{citation.snippet}</small>
-                                                            )}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                            {msg.sender === "ai" && (
-                                                <button
-                                                    type="button"
-                                                    className="btn-copy-bubble"
-                                                    onClick={() => handleCopyText(msg.id, msg.text)}
-                                                    title="Sao chép nội dung"
-                                                >
-                                                    {copiedMsgId === msg.id ? (
-                                                        <Check size={12} />
-                                                    ) : (
-                                                        <Copy size={12} />
-                                                    )}
-                                                </button>
-                                            )}
+                                        <div
+                                            className="typing-bubble"
+                                            aria-label="AI Tutor đang trả lời"
+                                        >
+                                            <span />
+                                            <span />
+                                            <span />
                                         </div>
                                     </div>
                                 </div>
-                            ))}
+                            )}
                             <div ref={messagesEndRef} />
                         </div>
                     </div>
@@ -580,6 +677,7 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
                     <div className="chat-bottom-dock">
                         <form className="chat-prompt-card" onSubmit={handleSendMessage}>
                             <textarea
+                                ref={composerRef}
                                 value={inputText}
                                 onChange={(e) => setInputText(e.target.value)}
                                 onKeyDown={(e) => {
@@ -593,19 +691,26 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
                             />
                             <div className="prompt-controls-bar">
                                 <span className="active-sources-hint">
+                                    <i className="source-status-dot" aria-hidden="true" />
                                     {activeSourceCount} nguồn tài liệu đang áp dụng
                                 </span>
-                                <button
-                                    type="submit"
-                                    className="btn-submit-message"
-                                    disabled={!inputText.trim() || sending}
-                                >
-                                    {sending ? (
-                                        <Loader2 size={14} className="ws-spinner" />
-                                    ) : (
-                                        <Send size={14} />
-                                    )}
-                                </button>
+                                <div className="prompt-send-cluster">
+                                    <span className="composer-shortcut-hint">
+                                        <kbd>Enter</kbd> để gửi
+                                    </span>
+                                    <button
+                                        type="submit"
+                                        className="btn-submit-message"
+                                        disabled={!inputText.trim() || sending}
+                                        aria-label="Gửi câu hỏi"
+                                    >
+                                        {sending ? (
+                                            <Loader2 size={15} className="ws-spinner" />
+                                        ) : (
+                                            <Send size={15} />
+                                        )}
+                                    </button>
+                                </div>
                             </div>
                         </form>
                         <small className="ai-notice-line">

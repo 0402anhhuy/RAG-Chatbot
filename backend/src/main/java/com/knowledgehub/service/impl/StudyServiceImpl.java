@@ -11,6 +11,7 @@ import com.knowledgehub.dto.response.StudyWorkspaceResponse;
 import com.knowledgehub.entity.ChatMessage;
 import com.knowledgehub.entity.ChatSession;
 import com.knowledgehub.entity.ChatSessionAttachment;
+import com.knowledgehub.entity.StudyTool;
 import com.knowledgehub.entity.Document;
 import com.knowledgehub.entity.DocumentStatus;
 import com.knowledgehub.entity.MessageRole;
@@ -22,6 +23,7 @@ import com.knowledgehub.repository.ChatSessionAttachmentRepository;
 import com.knowledgehub.repository.ChatSessionRepository;
 import com.knowledgehub.repository.DocumentRepository;
 import com.knowledgehub.repository.StudyNoteRepository;
+import com.knowledgehub.repository.StudyToolRepository;
 import com.knowledgehub.repository.UserRepository;
 import com.knowledgehub.repository.WorkspaceRepository;
 import com.knowledgehub.rag.RagCallContext;
@@ -61,32 +63,12 @@ public class StudyServiceImpl implements StudyService {
             .ofPattern("HH:mm")
             .withZone(ZoneId.systemDefault());
 
-    /**
-     * Công cụ Studio; `id` khớp activeSubTool của AcademyHub.
-     */
-    private record Tool(String id, String label, String icon, String color, String prompt) {
-
-    }
-
-    private static final List<Tool> TOOLS = List.of(
-            new Tool("summary", "Tổng quan tài liệu", "sparkles", "blue",
-                    "Hãy tóm tắt các điểm chính của tài liệu nguồn."),
-            new Tool("flashcards", "Thẻ ghi nhớ", "layers", "amber",
-                    "Hãy tạo bộ thẻ ghi nhớ (mặt trước / mặt sau) từ các nguồn tài liệu."),
-            new Tool("quiz", "Bài kiểm tra", "help-circle", "green",
-                    "Hãy tạo bài kiểm tra ngắn kèm đáp án từ các nguồn tài liệu."),
-            new Tool("mindmap", "Bản đồ tư duy", "compass", "purple",
-                    "Hãy dựng bản đồ tư duy dạng cây cho nội dung chính."),
-            new Tool("presentation", "Bản trình bày", "presentation", "rose",
-                    "Hãy lập dàn ý bản trình bày theo từng slide."),
-            new Tool("datatable", "Bảng dữ liệu", "file-spreadsheet", "teal",
-                    "Hãy trích các dữ kiện thành bảng: khái niệm | giải thích | ví dụ."));
-
     private final ChatSessionRepository chatSessionRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatSessionAttachmentRepository attachmentRepository;
     private final DocumentRepository documentRepository;
     private final StudyNoteRepository noteRepository;
+    private final StudyToolRepository studyToolRepository;
     private final WorkspaceRepository workspaceRepository;
     private final UserRepository userRepository;
     private final RagServiceClient ragServiceClient;
@@ -95,6 +77,23 @@ public class StudyServiceImpl implements StudyService {
     private final ObjectMapper objectMapper;
 
     private record RagResult(String answer, List<Map<String, Object>> citations, Map<String, Object> usage) {}
+
+    // ------------------------------------------------------------------ tools
+    /**
+     * Catalog Studio tool đang bật, lấy từ DB (bảng {@code study_tools}).
+     */
+    @Override
+    public List<StudyWorkspaceResponse.StudioTool> listTools() {
+        return studyToolRepository.findByActiveTrueOrderBySortOrderAsc()
+                .stream()
+                .map(tool -> new StudyWorkspaceResponse.StudioTool(
+                        tool.getCode(),
+                        tool.getLabel(),
+                        tool.getIcon(),
+                        tool.getColor(),
+                        tool.isActive()))
+                .toList();
+    }
 
     // ------------------------------------------------------------------ read
     /**
@@ -199,10 +198,10 @@ public class StudyServiceImpl implements StudyService {
     @Override
     public StudyWorkspaceResponse runTool(UUID ownerId, UUID sessionId, StudyStudioRequest request) {
         ChatSession session = findAuthorizedSession(ownerId, sessionId);
-        Tool tool = TOOLS.stream()
-                .filter(item -> item.id().equalsIgnoreCase(request == null ? "" : request.tool().trim()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unknown studio tool: " + (request == null ? "" : request.tool())));
+        String toolCode = request == null ? "" : request.tool().trim();
+        StudyTool tool = studyToolRepository.findByCodeIgnoreCase(toolCode)
+                .filter(StudyTool::isActive)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown studio tool: " + toolCode));
 
         List<ChatSessionAttachment> selectedSources = checkedSources(sessionId);
         if (selectedSources.isEmpty()) {
@@ -212,7 +211,7 @@ public class StudyServiceImpl implements StudyService {
             throw new IllegalArgumentException("Conversation has no workspace for RAG requests");
         }
 
-        saveMessage(session, MessageRole.USER, tool.prompt());
+        saveMessage(session, MessageRole.USER, tool.getPrompt());
         List<String> documentIds = selectedSources.stream()
                 .map(source -> source.getDocument().getId().toString())
                 .toList();
@@ -220,7 +219,7 @@ public class StudyServiceImpl implements StudyService {
                 ownerId,
                 session.getProject() != null ? session.getProject().getId() : null,
                 session.getWorkspace().getId());
-        RagResult result = switch (tool.id()) {
+        RagResult result = switch (tool.getCode()) {
             case "flashcards" -> generateStudyItems(
                     ragServiceClient.generateFlashcards(
                             session.getWorkspace().getId().toString(), documentIds, 20, context),
@@ -233,7 +232,7 @@ public class StudyServiceImpl implements StudyService {
                     "questions",
                     selectedSources,
                     session);
-            default -> askRag(ownerId, session, tool.prompt(), selectedSources, List.of());
+            default -> askRag(ownerId, session, tool.getPrompt(), selectedSources, List.of());
         };
         saveAssistantMessage(session, result);
         return toResponse(session);
@@ -493,10 +492,7 @@ public class StudyServiceImpl implements StudyService {
                         .map(this::toNote)
                         .toList();
 
-        List<StudyWorkspaceResponse.StudioTool> tools = TOOLS.stream()
-                .map(tool -> new StudyWorkspaceResponse.StudioTool(
-                        tool.id(), tool.label(), tool.icon(), tool.color(), true))
-                .toList();
+        List<StudyWorkspaceResponse.StudioTool> tools = listTools();
 
         int activeSourceCount = (int) sources.stream().filter(StudyWorkspaceResponse.Source::checked).count();
 

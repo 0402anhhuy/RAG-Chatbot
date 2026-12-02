@@ -10,17 +10,44 @@ import * as XLSX from "xlsx";
 
 const MAX_SHEET_ROWS = 200;
 
+const READABLE_LUMINANCE = 0.62;
+const TARGET_LUMINANCE = 0.36;
+
+/**
+ * File .docx có thể khai báo màu chữ rất sáng (ví dụ #D6EAF8 dành cho nền tối)
+ * nên gần như vô hình trên trang trắng của preview. Kéo các màu quá sáng xuống
+ * tối hơn nhưng vẫn giữ sắc màu; màu vốn đã đủ tương phản thì giữ nguyên.
+ */
+const ensureReadableTextColors = (root) => {
+    root.querySelectorAll(".docx, .docx *").forEach((element) => {
+        const match = getComputedStyle(element).color.match(
+            /^rgba?\((\d+),\s*(\d+),\s*(\d+)/,
+        );
+        if (!match) return;
+        const [r, g, b] = match.slice(1, 4).map(Number);
+        const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (luminance <= READABLE_LUMINANCE) return;
+        const scale = TARGET_LUMINANCE / luminance;
+        element.style.setProperty(
+            "color",
+            `rgb(${Math.round(r * scale)}, ${Math.round(g * scale)}, ${Math.round(b * scale)})`,
+            "important",
+        );
+    });
+};
+
 /** Render file .docx vào container bằng docx-preview. */
-export const renderDocxBlob = (blob, container) => {
+export const renderDocxBlob = async (blob, container) => {
     if (!container) return;
     container.innerHTML = "";
-    renderAsync(blob, container, undefined, {
+    await renderAsync(blob, container, undefined, {
         inWrapper: true,
         ignoreWidth: false,
         ignoreHeight: false,
         experimental: true,
         useBase64URL: true,
     });
+    ensureReadableTextColors(container);
 };
 
 /** Đọc .xls/.xlsx/.csv -> [{ name, rows }] (giới hạn số dòng để nhẹ DOM). */

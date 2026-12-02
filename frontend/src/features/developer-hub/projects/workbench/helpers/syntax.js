@@ -33,6 +33,50 @@ const KEYWORDS = {
         "source local read exit set unset shift",
     yaml:
         "true false null yes no on off",
+    c:
+        "auto break case char const continue default do double else enum extern float for goto if " +
+        "inline int long register return short signed sizeof static struct switch typedef union " +
+        "unsigned void volatile while include define ifdef ifndef endif pragma bool true false",
+    cpp:
+        "auto break case catch class const constexpr continue default delete do double else enum " +
+        "explicit extern float for friend goto if inline int long namespace new operator private " +
+        "protected public return short signed sizeof static struct switch template this throw try " +
+        "typedef typename union unsigned using virtual void volatile while bool true false nullptr " +
+        "override final include",
+    csharp:
+        "abstract as async await base bool break byte case catch char class const continue decimal " +
+        "default delegate do double else enum event explicit extern false finally fixed float for " +
+        "foreach get goto if implicit in int interface internal is lock long namespace new null " +
+        "object operator out override params private protected public readonly ref return sbyte " +
+        "sealed set short sizeof static string struct switch this throw true try typeof uint ulong " +
+        "unchecked unsafe ushort using var virtual void volatile while",
+    go:
+        "break case chan const continue default defer else fallthrough for func go goto if import " +
+        "interface map package range return select struct switch type var nil true false make new len cap",
+    rust:
+        "as async await break const continue crate dyn else enum extern false fn for if impl in let " +
+        "loop match mod move mut pub ref return self Self static struct super trait true type unsafe " +
+        "use where while Some None Ok Err",
+    ruby:
+        "alias and begin break case class def defined do else elsif end ensure false for if in module " +
+        "next nil not or redo rescue retry return self super then true undef unless until when while yield",
+    php:
+        "abstract and array as break callable case catch class clone const continue declare default " +
+        "do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile extends final " +
+        "finally fn for foreach function global goto if implements include instanceof insteadof " +
+        "interface isset list match namespace new null or print private protected public readonly " +
+        "require return static switch throw trait true try unset use var while yield false",
+    kotlin:
+        "as break class continue do else false for fun if in interface is null object package return " +
+        "super this throw true try typealias typeof val var when while by catch constructor delegate " +
+        "dynamic field file finally get import init param property receiver set setparam where actual " +
+        "abstract annotation companion const crossinline data enum expect external final infix inline " +
+        "inner internal lateinit noinline open operator out override private protected public reified sealed suspend",
+    swift:
+        "associatedtype class deinit enum extension fileprivate func import init inout internal let " +
+        "open operator private protocol public rethrows static struct subscript typealias var break " +
+        "case continue default defer do else fallthrough for guard if in repeat return switch where " +
+        "while as catch false is nil super self Self throw throws true try",
 };
 
 /**
@@ -344,6 +388,16 @@ const HIGHLIGHTERS = {
     shell: (code) => highlightKeyValue(code, "#"),
     yaml: (code) => highlightKeyValue(code, "#"),
     properties: (code) => highlightKeyValue(code, "#"),
+    c: (code) => highlightCLike(code, KEYWORDS.c),
+    cpp: (code) => highlightCLike(code, KEYWORDS.cpp),
+    csharp: (code) => highlightCLike(code, KEYWORDS.csharp),
+    go: (code) => highlightCLike(code, KEYWORDS.go),
+    rust: (code) => highlightCLike(code, KEYWORDS.rust),
+    ruby: (code) => highlightCLike(code, KEYWORDS.ruby),
+    php: (code) => highlightCLike(code, KEYWORDS.php),
+    kotlin: (code) => highlightCLike(code, KEYWORDS.kotlin),
+    swift: (code) => highlightCLike(code, KEYWORDS.swift),
+    graphql: (code) => highlightKeyValue(code, "#"),
 };
 
 const LANGUAGE_KIND = {
@@ -362,6 +416,31 @@ const LANGUAGE_KIND = {
     yaml: "yaml",
     shell: "shell",
     properties: "properties",
+    scss: "css",
+    less: "css",
+    sass: "css",
+    c: "c",
+    cpp: "cpp",
+    csharp: "csharp",
+    go: "go",
+    rust: "rust",
+    ruby: "ruby",
+    perl: "ruby",
+    php: "php",
+    kotlin: "kotlin",
+    swift: "swift",
+    dart: "clike",
+    lua: "clike",
+    r: "clike",
+    scala: "clike",
+    elixir: "ruby",
+    erlang: "ruby",
+    clojure: "clike",
+    hcl: "clike",
+    docker: "shell",
+    toml: "properties",
+    graphql: "graphql",
+    svelte: "markup",
 };
 
 /**

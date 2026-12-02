@@ -225,13 +225,6 @@
     color: var(--border-strong);
 }
 
-.editor-sub-breadcrumb {
-    padding: 6px 12px;
-    font-size: 0.72rem;
-    color: var(--text-faint);
-    border-bottom: 1px solid var(--border-faint);
-}
-
 /* Chat Convo Flyout Dropdown */
 .wb-convo-selector-wrap {
     position: relative;
@@ -397,6 +390,54 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+}
+
+/* File ghim từ editor bằng nút @ — pill trong khung nhập prompt */
+.prompt-attachment-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: -4px;
+}
+
+.prompt-attachment-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 220px;
+    padding: 3px 5px 3px 9px;
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface-card));
+    color: var(--text-primary);
+    font-size: 0.72rem;
+    font-weight: 500;
+}
+
+.prompt-attachment-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.prompt-attachment-remove {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+.prompt-attachment-remove:hover {
+    background-color: color-mix(in srgb, var(--text-primary) 12%, transparent);
+    color: var(--text-primary);
 }
 
 .prompt-left-tools-wrap {
@@ -812,6 +853,13 @@
     color: var(--text-secondary);
 }
 
+/* Không vẽ vòng focus xanh nhạt khi bấm vào ô search */
+.wb-files-search input:focus,
+.wb-files-search input:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
 .wb-extension-selector .custom-select-trigger {
     padding: 4px 8px;
     font-size: 0.72rem;
@@ -851,15 +899,24 @@
 }
 
 .btn-wb-mini {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     padding: 4px 8px;
     border: 1px solid var(--border-strong);
     background-color: var(--surface-card);
     border-radius: 10px;
     font-size: 0.7rem;
     font-weight: 500;
+    line-height: 1;
     color: var(--text-secondary);
     cursor: pointer;
     white-space: nowrap;
+}
+
+.btn-wb-mini svg {
+    flex-shrink: 0;
 }
 
 .btn-wb-mini.primary {
@@ -941,6 +998,266 @@
     border-radius: 50%;
     background-color: var(--warning);
     margin-left: 4px;
+}
+
+/* ==========================================================================
+   Editor: tab pill + file bar + status bar + markdown preview
+   ========================================================================== */
+
+.wb-editor-tabbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-faint);
+    flex-shrink: 0;
+    min-height: 0;
+}
+
+.wb-editor-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.wb-editor-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.wb-editor-tabs-empty {
+    font-size: 0.74rem;
+    color: var(--text-faint);
+    padding: 3px 6px;
+}
+
+/* Pill tab: file chưa mở thì trong suốt, tab đang mở thì nổi khối */
+.wb-editor-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    max-width: 150px;
+    padding: 2px 4px 2px 9px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    transition:
+        background-color 0.12s ease,
+        border-color 0.12s ease;
+}
+.wb-editor-tab:hover {
+    background-color: var(--surface-sunken-2);
+}
+.wb-editor-tab.is-active {
+    background-color: var(--surface-raised);
+    border-color: var(--border);
+    box-shadow: var(--shadow-xs);
+}
+
+.wb-editor-tab-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 3px 2px;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.wb-editor-tab.is-active .wb-editor-tab-main {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.wb-editor-tab-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wb-editor-tab-close {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+    opacity: 0;
+    transition:
+        opacity 0.12s ease,
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+.wb-editor-tab:hover .wb-editor-tab-close,
+.wb-editor-tab.is-active .wb-editor-tab-close {
+    opacity: 1;
+}
+.wb-editor-tab-close:hover {
+    background-color: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    color: var(--text-primary);
+}
+
+.wb-editor-tabbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+.wb-editor-tabbar-actions .btn-icon-ghost.is-active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+}
+
+/* Thanh tên file + hành động */
+.wb-editor-filebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 10px 4px 12px;
+    border-bottom: 1px solid var(--border-faint);
+    flex-shrink: 0;
+}
+
+.wb-editor-filebar-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.wb-editor-filebar-name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wb-editor-filebar-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.wb-editor-filebar-actions .btn-icon-ghost {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+}
+.wb-editor-filebar-actions .btn-icon-ghost.is-active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+}
+.wb-editor-filebar-actions .btn-icon-ghost.danger:hover {
+    background-color: var(--danger-soft);
+    color: var(--danger);
+}
+.wb-editor-filebar-actions .btn-icon-ghost:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    background: transparent;
+}
+
+/* Markdown preview trong editor */
+.wb-md-preview {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 22px 28px;
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    line-height: 1.65;
+}
+.wb-md-preview h1,
+.wb-md-preview h2,
+.wb-md-preview h3 {
+    color: var(--text-primary);
+    line-height: 1.3;
+    margin: 1.2em 0 0.5em;
+}
+.wb-md-preview h1:first-child,
+.wb-md-preview h2:first-child {
+    margin-top: 0;
+}
+.wb-md-preview code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background-color: var(--code-bg);
+    color: var(--text-primary);
+}
+.wb-md-preview pre {
+    background-color: var(--code-bg);
+    border: 1px solid var(--border-faint);
+    border-radius: 8px;
+    padding: 10px 12px;
+    overflow-x: auto;
+}
+.wb-md-preview pre code {
+    background: none;
+    padding: 0;
+}
+.wb-md-preview a {
+    color: var(--accent);
+}
+.wb-md-preview blockquote {
+    margin: 0.8em 0;
+    padding: 2px 0 2px 12px;
+    border-left: 3px solid var(--border-strong);
+    color: var(--text-muted);
+}
+
+/* Status bar: Ln/Col · lines · encoding · LF · language */
+.wb-editor-statusbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 12px;
+    border-top: 1px solid var(--border-faint);
+    background-color: var(--surface-inset);
+    font-size: 0.68rem;
+    color: var(--text-faint);
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.wb-status-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.wb-status-group > span + span::before {
+    content: "";
+    display: inline-block;
+    width: 1px;
+    height: 10px;
+    margin-right: 8px;
+    background-color: var(--border);
+    vertical-align: middle;
+}
+.wb-status-lang {
+    color: var(--text-muted);
+    font-weight: 600;
+}
+.wb-status-dirty {
+    color: var(--warning-strong);
+    font-weight: 600;
 }
 
 .wb-editor-surface {
@@ -1034,6 +1351,16 @@
     color: transparent;
 }
 
+/* Editor không hiện vòng focus xanh khi click vào vùng code */
+.wb-editor-textarea:focus,
+.wb-editor-textarea:focus-visible,
+.wb-editor-surface:focus-within,
+.wb-editor-body:focus-within,
+.wb-code-layer:focus-within {
+    outline: none;
+    box-shadow: none;
+}
+
 /* Màu cú pháp — token theo theme, định nghĩa ở index.css */
 .wb-code-highlight .syn-comment {
     color: var(--syn-comment);
@@ -1062,18 +1389,6 @@
 
 .wb-code-highlight .syn-attr {
     color: var(--syn-attr);
-}
-
-.wb-editor-statusbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 5px 12px;
-    border-top: 1px solid var(--border-faint);
-    background-color: var(--surface-inset);
-    font-size: 0.68rem;
-    color: var(--text-faint);
-    flex-shrink: 0;
 }
 
 /* Chat panel */
@@ -1663,15 +1978,15 @@
     transform: rotate(180deg);
 }
 
-/* Flyout conversations: panel full-width dưới header (kiểu IDE mẫu) */
+/* Flyout conversations: panel thả dưới header, chừa lề với khung chat */
 .wb-column-chat-pane .wb-convo-flyout-card {
     position: absolute;
-    top: 41px;
-    left: 0;
+    top: 47px;
+    left: 10px;
     right: auto;
     width: 280px;
-    max-width: calc(100% - 16px);
-    max-height: min(420px, calc(100% - 170px));
+    max-width: calc(100% - 20px);
+    max-height: min(420px, calc(100% - 176px));
     z-index: 30;
     border-radius: 10px;
 }
@@ -2685,6 +3000,14 @@
     background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
     background-position: 0 0;
     transition: box-shadow 0.15s ease;
+    /* Rê chuột vào canvas: con trỏ "bàn tay" để cầm kéo (pan) sơ đồ */
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.wb-canvas-grid.is-panning {
+    cursor: grabbing;
 }
 
 .wb-canvas-grid.drop-active {

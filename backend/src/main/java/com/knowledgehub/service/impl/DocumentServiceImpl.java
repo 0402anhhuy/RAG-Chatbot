@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -36,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 
+@Slf4j
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -236,7 +238,14 @@ public class DocumentServiceImpl implements DocumentService {
                 .orElseThrow(() -> new ServiceEntityNotFoundException("Document not found: " + id));
 
         UUID workspaceId = document.getWorkspace() != null ? document.getWorkspace().getId() : null;
-        ragServiceClient.deleteDocument(id.toString(), RagCallContext.of(userId, null, workspaceId));
+        try {
+            ragServiceClient.deleteDocument(id.toString(), RagCallContext.of(userId, null, workspaceId));
+        } catch (ResponseStatusException exception) {
+            // RAG service có thể đang tắt/lỗi (trả 502) hoặc tài liệu chưa từng được
+            // index. Vector là bản sao; vẫn phải xoá được bản ghi + file cục bộ để
+            // người dùng không bị kẹt không xoá được tài liệu.
+            log.warn("Could not remove document {} from the RAG service: {}", id, exception.getReason());
+        }
         if (document.getStoragePath() != null) {
             try {
                 Path filePath = Paths.get(document.getStoragePath());

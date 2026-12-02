@@ -24,9 +24,6 @@ const AgentNode = memo(function AgentNode({
     node,
     meta,
     position,
-    selected,
-    onSelect,
-    onHover,
     reducedMotion = false,
 }) {
     const { Icon, color, label } = meta;
@@ -40,29 +37,10 @@ const AgentNode = memo(function AgentNode({
 
     return (
         <g
-            className={`agent-node state-${state} ${selected ? "is-selected" : ""}`}
+            className={`agent-node state-${state}`}
             style={{ "--node-color": color }}
             transform={`translate(${position.x} ${position.y})`}
-            opacity={used ? 1 : 0.3}
-            onPointerEnter={() => onHover?.(node.id)}
-            onPointerLeave={() => onHover?.(null)}
         >
-            {/* Vùng bắt tương tác chỉ bằng đúng đường tròn node — không dùng bbox của chữ */}
-            <circle
-                r={R_NODE + 6}
-                className="agent-node-hit"
-                role="button"
-                aria-label={`${label} — ${state}${node.count > 1 ? ` ×${node.count}` : ""}`}
-                tabIndex={0}
-                onClick={() => onSelect?.(node.id)}
-                onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        onSelect?.(node.id);
-                    }
-                }}
-            />
-
             <circle r={R_NODE} className="agent-node-disc" />
             <circle
                 r={R_NODE}

@@ -3,6 +3,9 @@ import { buildQuery, request } from "@/api/client.js";
 // Notebook học tập của tab Conversations (Academy Hub). Mọi endpoint đều trả về
 // đầy đủ StudyWorkspaceResponse để cập nhật cả 3 cột trong một lần.
 export const studyApi = {
+    // Catalog Studio tool (DB-backed) để render grid công cụ + icon.
+    listTools: () => request("/study/tools"),
+
     // sessionId bỏ trống => BE chọn conversation mới nhất (tạo mới nếu chưa có)
     getWorkspace: ({ ownerId, workspaceId, sessionId } = {}) => {
         return request(`/study${buildQuery({

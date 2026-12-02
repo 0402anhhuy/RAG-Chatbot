@@ -6,6 +6,7 @@ import com.knowledgehub.dto.request.StudySourceRequest;
 import com.knowledgehub.dto.request.StudyStudioRequest;
 import com.knowledgehub.dto.response.StudyWorkspaceResponse;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -13,6 +14,11 @@ import java.util.UUID;
  * nhắn, ghi chú và công cụ Studio.
  */
 public interface StudyService {
+
+    /**
+     * Catalog Studio tool đang bật (đọc từ DB).
+     */
+    List<StudyWorkspaceResponse.StudioTool> listTools();
 
     /**
      * Dữ liệu notebook của workspace. Nếu sessionId null, BE tự chọn

@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -30,6 +31,14 @@ import java.util.UUID;
 public class StudyController {
 
     private final StudyService studyService;
+
+    /**
+     * Catalog công cụ Studio (lấy từ DB) để FE render grid tool + icon.
+     */
+    @GetMapping("/tools")
+    public ResponseEntity<List<StudyWorkspaceResponse.StudioTool>> listTools() {
+        return ResponseEntity.ok(studyService.listTools());
+    }
 
     /**
      * Mở notebook. sessionId bỏ trống thì BE chọn conversation mới nhất của

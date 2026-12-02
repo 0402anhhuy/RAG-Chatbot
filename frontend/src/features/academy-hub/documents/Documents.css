@@ -1,7 +1,8 @@
 .documents-tab-bounds {
     max-width: none;
     width: 100%;
-    height: calc(100vh - 80px);
+    height: 100%;
+    min-height: 0;
     margin: 0;
     display: flex;
     flex-direction: column;
@@ -121,6 +122,7 @@
     flex: 1;
     display: grid;
     grid-template-columns: 360px 1fr;
+    grid-template-rows: minmax(0, 1fr);
     gap: 10px;
     overflow: hidden;
 }
@@ -132,6 +134,7 @@
     border-radius: 10px;
     display: flex;
     flex-direction: column;
+    min-height: 0;
     overflow: visible;
 }
 
@@ -250,8 +253,8 @@
     gap: 5px;
     padding: 6px 10px;
     color: var(--text-tertiary);
-    background-color: var(--success-soft);
-    border-bottom: 1px solid var(--success-border);
+    background-color: transparent;
+    border-bottom: 1px solid var(--border-faint);
     font-size: 0.68rem;
 }
 
@@ -277,8 +280,20 @@
     background-color: var(--success-soft-2);
 }
 
+.bulk-actions-bar button.bulk-delete {
+    color: var(--danger-strong);
+}
+
+.bulk-actions-bar button.bulk-delete:hover {
+    background-color: var(--danger-soft-2);
+}
+
 .bulk-actions-bar .bulk-clear {
     color: var(--text-faint);
+}
+
+.bulk-actions-bar .bulk-clear:hover {
+    background-color: var(--surface-sunken-2);
 }
 
 .type-pill {
@@ -307,6 +322,7 @@
 
 .docs-scroll-track {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 8px;
     display: flex;
@@ -663,7 +679,7 @@
     color: var(--text-muted);
     background: transparent;
     border: none;
-    border-radius: 2px;
+    border-radius: 8px;
     cursor: pointer;
     font-size: 0.66rem;
 }
@@ -1144,38 +1160,134 @@
     overflow-wrap: anywhere;
 }
 
-.markdown-code-line {
-    display: inline;
+/* Code view markdown: gutter số dòng + highlight cú pháp (giống dev hub) */
+.academy-md-code {
+    display: flex;
+    align-items: stretch;
+    min-height: 100%;
+    background-color: var(--surface-card);
 }
 
-.md-token-heading,
-.md-token-heading-text {
-    color: var(--violet);
+.academy-md-gutter {
+    flex-shrink: 0;
+    min-width: 52px;
+    padding: 28px 0;
+    text-align: right;
+    font-family: "JetBrains Mono", Consolas, var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.75;
+    color: var(--text-faint);
+    background-color: var(--surface-inset);
+    border-right: 1px solid var(--border-faint);
+    user-select: none;
 }
 
-.md-token-heading {
+.academy-md-gutter span {
+    display: block;
+    padding-right: 12px;
+}
+
+.academy-md-code .markdown-source-editor {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 28px 32px;
+    border: none;
+    border-radius: 0;
+    background-color: var(--surface-card);
+    font-family: "JetBrains Mono", Consolas, var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.75;
+    tab-size: 2;
+    color: var(--text-primary);
+    white-space: pre;
+    overflow-wrap: normal;
+    word-break: normal;
+    overflow-x: auto;
+}
+
+/* File .txt: giữ xuống dòng tự nhiên thay vì cuộn ngang */
+.academy-md-code.is-plain .markdown-source-editor {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    overflow-x: hidden;
+}
+
+/* Token màu syntax — cùng palette --syn-* với editor dev hub */
+.academy-md-code .syn-comment {
+    color: var(--syn-comment);
+    font-style: italic;
+}
+
+.academy-md-code .syn-keyword {
+    color: var(--syn-keyword);
+}
+
+.academy-md-code .syn-string {
+    color: var(--syn-string);
+}
+
+.academy-md-code .syn-number {
+    color: var(--syn-number);
+}
+
+.academy-md-code .syn-func {
+    color: var(--syn-func);
+}
+
+.academy-md-code .syn-tag {
+    color: var(--syn-tag);
+}
+
+.academy-md-code .syn-attr {
+    color: var(--syn-attr);
+}
+
+.academy-md-code .syn-md-heading {
+    color: var(--accent);
     font-weight: 700;
 }
 
-.md-token-list {
-    color: var(--warning-strong);
+.academy-md-code .syn-md-heading-mark {
+    color: var(--text-faint);
 }
 
-.md-token-text {
-    color: var(--text-primary);
+.academy-md-code .syn-md-strong,
+.academy-md-code .syn-md-em {
+    color: var(--syn-func);
 }
 
-.markdown-source-editor .md-preview-inline-code {
-    color: var(--success-strong);
-    background-color: var(--success-soft);
+.academy-md-code .syn-md-strong {
+    font-weight: 700;
 }
 
-.markdown-source-editor a {
-    color: var(--accent-hover);
+.academy-md-code .syn-md-em {
+    font-style: italic;
 }
 
-.markdown-source-editor strong {
-    color: var(--danger-strong);
+.academy-md-code .syn-md-strike {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.academy-md-code .syn-md-link,
+.academy-md-code .syn-md-image {
+    color: var(--syn-number);
+}
+
+.academy-md-code .syn-md-list-mark,
+.academy-md-code .syn-md-quote-mark,
+.academy-md-code .syn-md-hr {
+    color: var(--syn-keyword);
+}
+
+.academy-md-code .syn-fence {
+    color: var(--syn-comment);
+}
+
+.academy-md-code .syn-code-block {
+    color: var(--syn-tag);
 }
 
 .markdown-preview-mode {
@@ -1239,6 +1351,14 @@
     text-decoration: underline;
     overflow-wrap: anywhere;
     word-break: break-word;
+}
+
+/* Khung code block chỉ giữ border-radius ở .md-codeblock (khung ngoài);
+   phần code bên trong không có nền/viền/bo góc riêng để tránh 2 lớp khung. */
+.markdown-rendered-paper.md-preview pre {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
 }
 
 .md-preview-inline-code {
@@ -1440,65 +1560,34 @@
     color: var(--accent-bright);
 }
 
-/* --- Bộ chuyển màu nền bảo vệ mắt --- */
-.theme-toggle-cluster {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    background-color: var(--surface-sunken-2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 2px;
+/* Word / Excel / PPTX: chỉ vùng nội dung tài liệu dùng nền trắng, không phụ
+   thuộc theme app; toolbar phía trên vẫn theo theme đang cấu hình.
+   Ghi đè token trong phạm vi viewport để mọi thành phần Office dùng màu sáng. */
+.preview-scroll-viewport.force-light {
+    color-scheme: light;
+    --bg-page: #f5f7fa;
+    --surface-card: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-sunken: #f8fafc;
+    --surface-sunken-2: #f1f5f9;
+    --surface-inset: #fafbfc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --border-faint: #eef2f7;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-tertiary: #475569;
+    --text-muted: #64748b;
+    --text-faint: #94a3b8;
+    --icon-faint: #cbd5e1;
+    --shadow-rgb: 15, 23, 42;
 }
 
-.btn-theme-glyph {
-    border: none;
-    background: transparent;
-    padding: 4px 6px;
-    border-radius: 10px;
-    color: var(--text-muted);
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-}
-
-.btn-theme-glyph.active {
-    background-color: var(--surface-card);
-    color: var(--text-primary);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-.btn-theme-glyph.sepia.active {
-    background-color: var(--warning-soft);
-    color: var(--warning-deep);
-}
-
-.btn-theme-glyph.dark.active {
-    background-color: var(--solid-invert-bg);
-    color: var(--accent-bright);
-}
-
-/* Các theme nền đọc sách cho Viewport */
-.documents-preview-canvas.theme-sepia .preview-scroll-viewport {
-    background-color: var(--warning-soft) !important;
-}
-
-.documents-preview-canvas.theme-sepia .preview-paper-sheet,
-.documents-preview-canvas.theme-sepia .markdown-rendered-paper,
-.documents-preview-canvas.theme-sepia .docx {
-    background-color: var(--warning-soft) !important;
-    color: var(--warning-deep) !important;
-}
-
-.documents-preview-canvas.theme-dark .preview-scroll-viewport {
-    background-color: #1e293b !important;
-}
-
-.documents-preview-canvas.theme-dark .preview-paper-sheet,
-.documents-preview-canvas.theme-dark .markdown-rendered-paper,
-.documents-preview-canvas.theme-dark .docx {
-    background-color: #0f172a !important;
-    color: #e2e8f0 !important;
+/* docx-preview không tự set màu chữ cho run không khai báo color ⇒ kế thừa
+   màu chữ của theme app (sáng trên nền tối) và bị "mất chữ" trên trang trắng. */
+.preview-scroll-viewport.force-light .docx-render-container .docx {
+    background-color: #ffffff !important;
+    color: #1f2328;
 }
 
 /* --- Trạng thái hoàn thành bài học --- */
@@ -1639,9 +1728,11 @@
 /* MODAL FULLSCREEN: 1 BÊN TÀI LIỆU - 1 BÊN GHI CHÚ STACK */
 /* ======================================================== */
 
+/* Nút mở ghi chú: không tô nền riêng, icon dùng màu chữ của theme hiện tại
+   (đen ở light, sáng ở dark, nâu ở sepia) để hòa với các nút toolbar khác. */
 .active-note-btn {
-    color: var(--success) !important;
-    background-color: var(--success-soft) !important;
+    color: var(--text-primary);
+    background-color: transparent;
 }
 
 .fullscreen-notes-modal-backdrop {
@@ -2365,6 +2456,29 @@
 
 .btn-confirm-dialog:hover {
     background-color: var(--success-strong);
+}
+
+.btn-danger-dialog {
+    padding: 7px 16px;
+    border: none;
+    background-color: var(--danger);
+    color: var(--text-on-accent);
+    border-radius: 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.btn-danger-dialog:hover {
+    background-color: var(--danger-strong);
+}
+
+.doc-delete-confirm-text {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
 }
 
 /* --- Custom Type Dropdown (Hiện đại, bo góc mềm) --- */

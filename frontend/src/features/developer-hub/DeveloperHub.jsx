@@ -89,6 +89,12 @@ const DeveloperHub = () => {
         setActiveWorkbenchSubTab("chat");
     };
 
+    // Mở Workbench từ navbar/dashboard: luôn vào tab IDE trước
+    const handleOpenWorkbench = () => {
+        setActiveWorkbenchSubTab("ide");
+        setActiveProjectTab("workbench");
+    };
+
     // Khi người dùng bấm quay lại danh sách Hub
     const handleBackToProjects = () => {
         setCurrentProject(null);
@@ -107,7 +113,7 @@ const DeveloperHub = () => {
                             : activeProjectTab.charAt(0).toUpperCase() + activeProjectTab.slice(1)
                     }
                     onBackToProjects={handleBackToProjects}
-                    onOpenWorkbench={() => setActiveProjectTab("workbench")}
+                    onOpenWorkbench={handleOpenWorkbench}
                 />
             ) : (
                 <HubNavbar
@@ -183,7 +189,7 @@ const DeveloperHub = () => {
                                 {activeProjectTab === "dashboard" && (
                                     <ProjectDashboard
                                         project={currentProject}
-                                        onOpenWorkbench={() => setActiveProjectTab("workbench")}
+                                        onOpenWorkbench={handleOpenWorkbench}
                                         onNavigateKanban={() => setActiveProjectTab("kanban")}
                                     />
                                 )}
@@ -202,7 +208,7 @@ const DeveloperHub = () => {
                                 {activeProjectTab === "kanban" && (
                                     <ProjectKanban
                                         project={currentProject}
-                                        onOpenWorkbench={() => setActiveProjectTab("workbench")}
+                                        onOpenWorkbench={handleOpenWorkbench}
                                     />
                                 )}
                                 {activeProjectTab === "members" && null}

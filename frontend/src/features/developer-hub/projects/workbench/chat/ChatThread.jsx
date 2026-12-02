@@ -34,7 +34,7 @@ const STATUS_TEXT = {
  * @param {ReactNode} props.emptyState nội dung khi chưa có tin nhắn
  * @param {boolean}  props.showHeader hiện hàng header (status + ViewToggle)
  */
-const ChatThread = ({ agent, composer = null, emptyState = EMPTY, showHeader = true, showTrace = true }) => {
+const ChatThread = ({ agent, composer = null, emptyState = EMPTY, showHeader = true }) => {
     const { messages, run, isStreaming, view, setView, send, stop } = agent;
 
     const [draft, setDraft] = useState("");
@@ -109,7 +109,6 @@ const ChatThread = ({ agent, composer = null, emptyState = EMPTY, showHeader = t
                         messages={messages}
                         runStatus={run.status}
                         emptyState={emptyState}
-                        showTrace={showTrace}
                     />
                 )}
             </div>
