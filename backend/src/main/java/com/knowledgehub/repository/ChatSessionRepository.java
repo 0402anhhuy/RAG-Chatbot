@@ -23,6 +23,10 @@ public interface ChatSessionRepository extends JpaRepository<ChatSession, UUID> 
 
     long countByOwnerIdAndArchived(UUID ownerId, boolean archived);
 
+    long countByWorkspaceId(UUID workspaceId);
+
+    void deleteByWorkspaceId(UUID workspaceId);
+
     @Query("""
             select s from ChatSession s
             left join s.project p

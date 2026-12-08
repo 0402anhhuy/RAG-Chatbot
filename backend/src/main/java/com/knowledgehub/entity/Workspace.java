@@ -24,6 +24,23 @@ public class Workspace {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    /** Academy Project | workspace chung | Dev Hub. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'GENERAL'")
+    private WorkspaceHub hub = WorkspaceHub.GENERAL;
+
+    @Column(name = "icon_key", length = 40)
+    private String iconKey;
+
+    @Column(length = 20)
+    private String color;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean pinned;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean archived;
+
     @ManyToOne(optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
     private User owner;

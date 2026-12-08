@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { ArrowLeft, Bot, FileText, Loader2, Send } from "lucide-react";
 import { academyToolApi } from "@/api";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
@@ -9,10 +9,10 @@ import { getSessionUser } from "@/lib/session";
 
 
 /**
- * Gia sư hỏi đáp trên tài liệu THẬT của người học: BE tìm các đoạn trong nguồn đã
- * chọn rồi trả về từng bước kèm câu hỏi gợi mở. Không có nội dung soạn sẵn.
+ * Gia sÆ° há»i Ä‘Ã¡p trÃªn tÃ i liá»‡u THáº¬T cá»§a ngÆ°á»i há»c: BE tÃ¬m cÃ¡c Ä‘oáº¡n trong nguá»“n Ä‘Ã£
+ * chá»n rá»“i tráº£ vá» tá»«ng bÆ°á»›c kÃ¨m cÃ¢u há»i gá»£i má»Ÿ. KhÃ´ng cÃ³ ná»™i dung soáº¡n sáºµn.
  */
-export const SocraticTutorWorkspace = ({ onBackToHub }) => {
+export const SocraticTutorWorkspace = ({ workspaceId = null, onBackToHub }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
@@ -24,10 +24,10 @@ export const SocraticTutorWorkspace = ({ onBackToHub }) => {
 
     // ---------------------------------------------------------------- context
     const { loading: loadingContext } = useAsyncData(
-        () => academyToolApi.context(sessionUser.id, "tutor"),
-        [sessionUser?.id],
+        () => academyToolApi.context(sessionUser.id, "tutor", workspaceId),
+        [sessionUser?.id, workspaceId],
         {
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             onSuccess: (context) => {
                 setSources(context?.sources || []);
                 setSelectedDocId((prev) => prev || context?.sources?.[0]?.id || "");
@@ -49,7 +49,7 @@ export const SocraticTutorWorkspace = ({ onBackToHub }) => {
         setInput("");
         try {
             setRunning(true);
-            const result = await academyToolApi.run(sessionUser.id, "tutor", {
+            const result = await academyToolApi.run(sessionUser.id, "tutor", workspaceId, {
                 documentIds: selectedDocId ? [selectedDocId] : [],
                 prompt: question,
             });
@@ -91,7 +91,7 @@ export const SocraticTutorWorkspace = ({ onBackToHub }) => {
                     <strong>Socratic Code Tutor</strong>
                     {selectedSource && (
                         <span className="module-crumb">
-                            {selectedSource.courseCode || "GEN"} · {selectedSource.chunkCount}{" "}
+                            {selectedSource.courseCode || "GEN"} Â· {selectedSource.chunkCount}{" "}
                             chunks
                         </span>
                     )}
@@ -99,7 +99,7 @@ export const SocraticTutorWorkspace = ({ onBackToHub }) => {
             </header>
 
             <div className="workspace-double-pane">
-                {/* Tài liệu đang dùng làm căn cứ */}
+                {/* TÃ i liá»‡u Ä‘ang dÃ¹ng lÃ m cÄƒn cá»© */}
                 <div className="workspace-canvas-panel">
                     <div className="panel-tab-title">
                         <FileText size={14} color="var(--success)" />
@@ -132,7 +132,7 @@ export const SocraticTutorWorkspace = ({ onBackToHub }) => {
                             <dl className="ws-source-facts">
                                 <div>
                                     <dt>File</dt>
-                                    <dd>{selectedSource?.name || "—"}</dd>
+                                    <dd>{selectedSource?.name || "â€”"}</dd>
                                 </div>
                                 <div>
                                     <dt>Course</dt>
@@ -151,7 +151,7 @@ export const SocraticTutorWorkspace = ({ onBackToHub }) => {
                     )}
                 </div>
 
-                {/* Hội thoại với gia sư */}
+                {/* Há»™i thoáº¡i vá»›i gia sÆ° */}
                 <div className="workspace-side-agent">
                     <div className="agent-title-bar">
                         <div className="agent-title-lead">
@@ -222,3 +222,4 @@ export const SocraticTutorWorkspace = ({ onBackToHub }) => {
         </div>
     );
 };
+

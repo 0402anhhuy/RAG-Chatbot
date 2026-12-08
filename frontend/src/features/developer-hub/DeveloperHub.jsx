@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { projectApi } from "@/api";
 
 import SidebarRail from "@/components/layout/SidebarRail.jsx";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, clearSession } from "@/lib/session";
 import { HUB_NAV } from "@/features/developer-hub/nav.js";
 
 // Global Layout Components
@@ -33,6 +34,10 @@ import SettingsTab from "@/features/developer-hub/settings/Setting.jsx";
 
 import "@/features/developer-hub/DeveloperHub.css";
 
+const ACCOUNT_MENU_ITEMS = ["conversations", "projects", "tasks", "settings"]
+    .map((id) => HUB_NAV.find((item) => item.id === id))
+    .filter(Boolean);
+
 const DeveloperHub = () => {
     // Quản lý tab ngoài Hub
     const [activeTab, setActiveTab] = useState("home");
@@ -50,6 +55,26 @@ const DeveloperHub = () => {
     const [projectsRefreshKey, setProjectsRefreshKey] = useState(0);
 
     const session = getSessionUser();
+    const navigate = useNavigate();
+
+    // Điều hướng từ popup tài khoản ra các tab cấp Hub (thoát project nếu có).
+    const handleNavigateHubTab = (tab) => {
+        setCurrentProject(null);
+        setActiveConversation(null);
+        setActiveTab(tab);
+    };
+
+    const handleLogout = () => {
+        clearSession();
+        navigate("/login");
+    };
+
+    const railAccountMenu = {
+        items: ACCOUNT_MENU_ITEMS,
+        onSelect: handleNavigateHubTab,
+        onLogout: handleLogout,
+        version: "v1.0.0-rc-50-min",
+    };
 
     // Khi người dùng bấm Open Project từ trang Projects hoặc Home
     const handleOpenProject = (project) => {
@@ -137,6 +162,7 @@ const DeveloperHub = () => {
                             onSearch={() => setActiveWorkbenchSubTab("ide")}
                             profileName={session?.name}
                             profileSubtitle={session?.email}
+                            accountMenu={railAccountMenu}
                         />
                     ) : (
                         <SidebarRail
@@ -149,6 +175,7 @@ const DeveloperHub = () => {
                             onSearch={() => setActiveProjectTab("workbench")}
                             profileName={session?.name}
                             profileSubtitle={session?.email}
+                            accountMenu={railAccountMenu}
                         />
                     )
                 ) : (
@@ -165,7 +192,7 @@ const DeveloperHub = () => {
                         onSearch={() => setActiveTab("projects")}
                         profileName={session?.name}
                         profileSubtitle={session?.email}
-                        onProfileClick={() => setActiveTab("settings")}
+                        accountMenu={railAccountMenu}
                     />
                 )}
 

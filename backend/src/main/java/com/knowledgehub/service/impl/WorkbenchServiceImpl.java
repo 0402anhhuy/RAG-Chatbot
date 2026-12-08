@@ -8,12 +8,14 @@ import com.knowledgehub.dto.response.ChatMessageResponse;
 import com.knowledgehub.dto.response.WorkbenchFileContentResponse;
 import com.knowledgehub.dto.response.WorkbenchFileResponse;
 import com.knowledgehub.dto.response.WorkbenchSettingsResponse;
+import com.knowledgehub.dto.response.WorkbenchSkillResponse;
 import com.knowledgehub.entity.ChatSession;
 import com.knowledgehub.entity.Project;
 import com.knowledgehub.entity.ProviderType;
 import com.knowledgehub.entity.WorkbenchConversationSettings;
 import com.knowledgehub.entity.WorkbenchFile;
 import com.knowledgehub.mapper.EntityMapper;
+import com.knowledgehub.rag.RagServiceClient;
 import com.knowledgehub.repository.ChatMessageRepository;
 import com.knowledgehub.repository.ChatSessionRepository;
 import com.knowledgehub.repository.ProjectAgentRepository;
@@ -25,10 +27,15 @@ import com.knowledgehub.repository.WorkbenchFileRepository;
 import com.knowledgehub.service.exception.ServiceEntityNotFoundException;
 import com.knowledgehub.service.interfaces.WorkbenchService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -38,6 +45,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 @Service
 @Transactional
@@ -49,6 +59,9 @@ public class WorkbenchServiceImpl implements WorkbenchService {
     private static final String WORKSPACE_ROOT = "/workspace";
     private static final DateTimeFormatter TRANSCRIPT_TIME
             = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
+    private static final Pattern MENTION_PATH = Pattern.compile("@([A-Za-z0-9._/\\-]+)");
+    private static final int AGENT_CONTEXT_MAX_CHARS = 60000;
+    private static final int AGENT_CONTEXT_MAX_FILES = 300;
 
     /**
      * Model gợi ý cho từng provider khi user chưa chọn gì.
@@ -68,6 +81,20 @@ public class WorkbenchServiceImpl implements WorkbenchService {
     private final ProjectWorkflowRepository workflowRepository;
     private final UserLlmProviderRepository providerRepository;
     private final EntityMapper entityMapper;
+    private final RagServiceClient ragServiceClient;
+
+    /**
+     * Thư mục chứa các package {@code skills/<id>/SKILL.md}. Dev chạy Spring từ
+     * {@code backend/} nên đường dẫn mặc định là {@code ../skills}; Docker dùng
+     * {@code /app/skills} hoặc mount riêng.
+     */
+    @Value("${workbench.skills.root:../skills}")
+    private String skillsRoot;
+
+    private static final String SKILL_FILE = "SKILL.md";
+    private static final Pattern SKILL_SLUG = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*$");
+    private static final Pattern SKILL_FRONTMATTER_END = Pattern.compile("^---\\s*$", Pattern.MULTILINE);
+    private static final int SKILL_DESCRIPTION_MAX_CHARS = 160;
 
     /**
      * Workspace mặc định: khi project chưa có file nào, seed sẵn một file
@@ -344,6 +371,208 @@ public class WorkbenchServiceImpl implements WorkbenchService {
         return toSettingsResponse(project, conversationId, saved);
     }
 
+    @Override
+    public List<WorkbenchSkillResponse> listSkills() {
+        // skills/ nằm cùng repo với Spring, nên quét trực tiếp trước: picker
+        // "/" luôn có dữ liệu kể cả khi rag-service chưa chạy. Rơi về
+        // rag-service khi bản chạy không mount thư mục skills (ví dụ image
+        // backend tách rời).
+        List<WorkbenchSkillResponse> local = scanLocalSkills();
+        if (!local.isEmpty()) {
+            return local;
+        }
+        try {
+            return ragServiceClient.listSkills();
+        } catch (RuntimeException exception) {
+            // Skill catalog không được làm hỏng UI; trả rỗng để picker chỉ còn Auto.
+            return List.of();
+        }
+    }
+
+    /**
+     * Quét {@code skills/<id>/SKILL.md} giống rag-service: tên + mô tả lấy từ
+     * YAML frontmatter, body giữ nguyên cho agent dùng sau này.
+     */
+    private List<WorkbenchSkillResponse> scanLocalSkills() {
+        Path root = resolveSkillsRoot();
+        if (root == null) {
+            return List.of();
+        }
+        List<WorkbenchSkillResponse> skills = new ArrayList<>();
+        try (Stream<Path> children = Files.list(root)) {
+            children.filter(Files::isDirectory)
+                    .filter(path -> SKILL_SLUG.matcher(path.getFileName().toString()).matches())
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)))
+                    .forEach(path -> {
+                        Path skillFile = path.resolve(SKILL_FILE);
+                        if (!Files.isRegularFile(skillFile)) {
+                            return;
+                        }
+                        String text;
+                        try {
+                            text = Files.readString(skillFile, StandardCharsets.UTF_8);
+                        } catch (IOException exception) {
+                            return;
+                        }
+                        String id = path.getFileName().toString();
+                        String meta = frontmatterBlock(text);
+                        String name = frontmatterValue(meta, "name");
+                        if (name == null || name.isBlank()) {
+                            name = id;
+                        }
+                        String description = frontmatterValue(meta, "description");
+                        skills.add(new WorkbenchSkillResponse(
+                                id,
+                                name,
+                                shorten(description),
+                                "skills/" + id + "/" + SKILL_FILE,
+                                countFiles(path)));
+                    });
+        } catch (IOException exception) {
+            return List.of();
+        }
+        return skills;
+    }
+
+    private Path resolveSkillsRoot() {
+        List<Path> candidates = new ArrayList<>();
+        try {
+            Path configured = Paths.get(skillsRoot == null || skillsRoot.isBlank() ? "../skills" : skillsRoot);
+            if (configured.isAbsolute()) {
+                candidates.add(configured);
+            } else {
+                Path workingDir = Paths.get(System.getProperty("user.dir", "."));
+                candidates.add(workingDir.resolve(configured));
+                candidates.add(workingDir.resolve("skills"));
+                candidates.add(workingDir.getParent() == null
+                        ? configured
+                        : workingDir.getParent().resolve(configured).normalize());
+            }
+            candidates.add(Paths.get("/app/skills"));
+        } catch (RuntimeException exception) {
+            return null;
+        }
+        return candidates.stream().filter(Files::isDirectory).findFirst().orElse(null);
+    }
+
+    private static String frontmatterBlock(String text) {
+        if (text == null || !text.startsWith("---")) {
+            return "";
+        }
+        Matcher matcher = SKILL_FRONTMATTER_END.matcher(text);
+        if (!matcher.find(3)) {
+            return "";
+        }
+        return text.substring(3, matcher.start());
+    }
+
+    private static String frontmatterValue(String block, String key) {
+        if (block == null || block.isBlank()) {
+            return "";
+        }
+        Matcher matcher = Pattern.compile("(?m)^" + Pattern.quote(key) + ":\\s*(.*)$").matcher(block);
+        if (!matcher.find()) {
+            return "";
+        }
+        String value = matcher.group(1).trim();
+        if (value.length() >= 2
+                && ((value.startsWith("\"") && value.endsWith("\""))
+                || (value.startsWith("'") && value.endsWith("'")))) {
+            value = value.substring(1, value.length() - 1)
+                    .replace("\\\"", "\"")
+                    .replace("\\'", "'");
+        }
+        return value.replaceAll("\\s+", " ").trim();
+    }
+
+    private static String shorten(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String value = text.trim();
+        if (value.length() <= SKILL_DESCRIPTION_MAX_CHARS) {
+            return value;
+        }
+        int cut = value.lastIndexOf(' ', SKILL_DESCRIPTION_MAX_CHARS);
+        if (cut < SKILL_DESCRIPTION_MAX_CHARS / 2) {
+            cut = SKILL_DESCRIPTION_MAX_CHARS;
+        }
+        return value.substring(0, cut).trim() + "…";
+    }
+
+    private static int countFiles(Path directory) {
+        try (Stream<Path> paths = Files.walk(directory)) {
+            return (int) paths.filter(Files::isRegularFile).count();
+        } catch (IOException exception) {
+            return 1;
+        }
+    }
+
+    @Override
+    public void requireProject(UUID projectId) {
+        findProject(projectId);
+    }
+
+    @Override
+    public void requireConversation(UUID projectId, UUID conversationId) {
+        findProject(projectId);
+        findConversation(projectId, conversationId);
+    }
+
+    @Override
+    public String buildAgentContext(UUID projectId, String query) {
+        Project project = findProject(projectId);
+        List<WorkbenchFile> files = fileRepository.findByProjectIdOrderByPathAsc(projectId);
+
+        StringBuilder context = new StringBuilder();
+        context.append("Project: ").append(project.getName()).append('\n');
+        if (project.getDescription() != null && !project.getDescription().isBlank()) {
+            context.append("Description: ").append(project.getDescription().trim()).append('\n');
+        }
+        context.append("\nWorkspace files (")
+                .append(files.size())
+                .append("):\n");
+        files.stream()
+                .limit(AGENT_CONTEXT_MAX_FILES)
+                .forEach(file -> context.append("- ").append(file.getPath()).append('\n'));
+
+        LinkedHashSet<String> mentions = new LinkedHashSet<>();
+        Matcher matcher = MENTION_PATH.matcher(query == null ? "" : query);
+        while (matcher.find()) {
+            String path = matcher.group(1);
+            if (path != null && !path.isBlank()) {
+                mentions.add(path.replace('\\', '/'));
+            }
+        }
+
+        int used = context.length();
+        for (String path : mentions) {
+            WorkbenchFile file = fileRepository.findByProjectIdAndPath(projectId, path).orElse(null);
+            if (file == null) {
+                continue;
+            }
+            String content = file.getContent() == null ? "" : file.getContent();
+            if (isBinaryPath(path) || isBase64DataUrl(content)) {
+                context.append("\n<file path=\"")
+                        .append(path)
+                        .append("\">[binary file: content not included]</file>\n");
+                continue;
+            }
+            int remaining = AGENT_CONTEXT_MAX_CHARS - used;
+            if (remaining <= 200) {
+                context.append("\n[context budget reached; remaining @files omitted]\n");
+                break;
+            }
+            String excerpt = content.length() > remaining
+                    ? content.substring(0, remaining) + "\n…[truncated]"
+                    : content;
+            String block = "\n<file path=\"" + path + "\">\n" + excerpt + "\n</file>\n";
+            context.append(block);
+            used += block.length();
+        }
+        return context.toString();
+    }
+
     // ---------------------------------------------------------------- helpers
     private WorkbenchSettingsResponse toSettingsResponse(
             Project project, UUID conversationId, WorkbenchConversationSettings settings) {
@@ -404,9 +633,36 @@ public class WorkbenchServiceImpl implements WorkbenchService {
     private void applyContent(WorkbenchFile file, String content) {
         String safeContent = content != null ? content : "";
         file.setContent(safeContent);
-        file.setSizeBytes(safeContent.getBytes(StandardCharsets.UTF_8).length);
-        file.setLineCount(safeContent.isEmpty() ? 0 : safeContent.split("\n", -1).length);
+        if (isBase64DataUrl(safeContent)) {
+            // File nhị phân (PDF/Word/Excel/ảnh...) được FE gửi lên dạng
+            // data URL. Kích thước thật = số byte sau khi giải mã base64.
+            int comma = safeContent.indexOf(',');
+            long base64Length = comma >= 0 ? safeContent.length() - comma - 1L : 0L;
+            file.setSizeBytes(base64Length * 3L / 4L);
+            file.setLineCount(0);
+        } else {
+            file.setSizeBytes(safeContent.getBytes(StandardCharsets.UTF_8).length);
+            file.setLineCount(safeContent.isEmpty() ? 0 : safeContent.split("\n", -1).length);
+        }
         file.setExtension(extensionOf(file.getName()));
+    }
+
+    private static boolean isBase64DataUrl(String content) {
+        return content.startsWith("data:") && content.contains(";base64,");
+    }
+
+    /**
+     * File nhị phân không đưa nội dung base64 vào context của agent (vô nghĩa
+     * và rất tốn token); agent chỉ thấy đường dẫn.
+     */
+    private boolean isBinaryPath(String path) {
+        String lower = path == null ? "" : path.toLowerCase(Locale.ROOT);
+        String ext = extensionOf(nameOf(lower));
+        return switch (ext) {
+            case "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+                 "png", "jpg", "jpeg", "gif", "webp", "bmp", "zip", "rar", "7z" -> true;
+            default -> false;
+        };
     }
 
     private boolean matches(WorkbenchFile file, String keyword, String extension) {

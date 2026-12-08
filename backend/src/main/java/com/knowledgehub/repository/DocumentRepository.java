@@ -12,4 +12,6 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     List<Document> findByWorkspaceId(UUID workspaceId);
     List<Document> findByWorkspaceIdAndCourseCodeOrderByCreatedAtDesc(UUID workspaceId, String courseCode);
     List<Document> findByWorkspaceIdAndFileTypeOrderByCreatedAtDesc(UUID workspaceId, String fileType);
+    long countByWorkspaceId(UUID workspaceId);
+    void deleteByWorkspaceId(UUID workspaceId);
 }

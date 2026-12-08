@@ -1,4 +1,10 @@
 /* NewWorkflowModal — khung modal dùng chung ở components/ui/Modal.css */
+
+/* Tách tiêu đề mỗi nhóm khỏi thành phần phía trên cho dễ đọc. */
+.wf-form-group + .wf-form-group {
+    margin-top: 16px;
+}
+
 .wf-form-group {
     display: flex;
     flex-direction: column;

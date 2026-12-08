@@ -51,6 +51,11 @@ select {
     color: var(--text-primary);
 }
 
+/* Dấu * bắt buộc trong label */
+.req-star {
+    color: var(--danger);
+}
+
 /* Modern thin scrollbars */
 * {
     scrollbar-width: thin;

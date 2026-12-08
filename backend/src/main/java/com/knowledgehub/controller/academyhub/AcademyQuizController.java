@@ -3,14 +3,19 @@ package com.knowledgehub.controller.academyhub;
 import com.knowledgehub.dto.request.QuizAttemptRequest;
 import com.knowledgehub.dto.request.QuizCreateRequest;
 import com.knowledgehub.dto.request.QuizUpdateRequest;
+import com.knowledgehub.dto.response.QuizQuestionResponse;
 import com.knowledgehub.dto.response.QuizResponse;
 import com.knowledgehub.dto.response.QuizStatsResponse;
+import com.knowledgehub.entity.User;
+import com.knowledgehub.rag.RagWorkspaceAccess;
 import com.knowledgehub.service.interfaces.QuizService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,8 +24,8 @@ import java.util.UUID;
  * Đề kiểm tra của tab Quizzes (Academy Hub).
  *
  * <p>
- * status/score/lastAttempt được BE suy ra từ các lượt làm của {@code userId}
- * truyền vào, nên UI chỉ cần hiển thị, không tự tính.
+ * Mọi endpoint đều scope theo project (workspaceId); status/score được suy ra
+ * từ lượt làm của chính người dùng đang đăng nhập.
  * </p>
  */
 @RestController
@@ -29,85 +34,96 @@ import java.util.UUID;
 public class AcademyQuizController {
 
     private final QuizService quizService;
+    private final RagWorkspaceAccess workspaceAccess;
 
-    /**
-     * Danh sách đề. Truyền workspaceId hoặc ownerId (FE chưa chắc biết
-     * workspace).
-     *
-     * @param status NEW | IN_PROGRESS | COMPLETED, để trống = tất cả
-     * @param userId để tính điểm / lượt làm của riêng người này
-     */
     @GetMapping
     public ResponseEntity<List<QuizResponse>> list(
-            @RequestParam(required = false) UUID ownerId,
-            @RequestParam(required = false) UUID workspaceId,
-            @RequestParam(required = false) UUID userId,
+            @AuthenticationPrincipal User user,
+            @RequestParam UUID workspaceId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String search) {
-        return ResponseEntity.ok(quizService.getQuizzes(ownerId, workspaceId, userId, status, search));
+        workspaceAccess.requireReadAccess(user.getId(), workspaceId, List.of());
+        return ResponseEntity.ok(quizService.getQuizzes(
+                user.getId(), workspaceId, user.getId(), status, search));
     }
 
-    /**
-     * Số liệu ở thanh "Quick Metrics" đầu tab.
-     */
     @GetMapping("/stats")
     public ResponseEntity<QuizStatsResponse> stats(
-            @RequestParam(required = false) UUID ownerId,
-            @RequestParam(required = false) UUID workspaceId,
-            @RequestParam(required = false) UUID userId) {
-        return ResponseEntity.ok(quizService.getStats(ownerId, workspaceId, userId));
+            @AuthenticationPrincipal User user,
+            @RequestParam UUID workspaceId) {
+        workspaceAccess.requireReadAccess(user.getId(), workspaceId, List.of());
+        return ResponseEntity.ok(quizService.getStats(user.getId(), workspaceId, user.getId()));
     }
 
     @GetMapping("/{quizId}")
     public ResponseEntity<QuizResponse> get(
-            @PathVariable UUID quizId,
-            @RequestParam(required = false) UUID userId) {
-        return ResponseEntity.ok(quizService.getQuiz(quizId, userId));
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID quizId) {
+        requireQuizAccess(user, quizId);
+        return ResponseEntity.ok(quizService.getQuiz(quizId, user.getId()));
     }
 
-    /**
-     * Tạo đề mới kèm danh sách câu hỏi.
-     */
+    @GetMapping("/{quizId}/questions")
+    public ResponseEntity<List<QuizQuestionResponse>> questions(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID quizId) {
+        requireQuizAccess(user, quizId);
+        return ResponseEntity.ok(quizService.getQuestions(quizId));
+    }
+
     @PostMapping
     public ResponseEntity<QuizResponse> create(
-            @RequestParam(required = false) UUID ownerId,
+            @AuthenticationPrincipal User user,
             @Valid @RequestBody QuizCreateRequest request) {
+        if (request.workspaceId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "workspaceId is required");
+        }
+        workspaceAccess.requireReadAccess(user.getId(), request.workspaceId(), List.of());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(quizService.create(ownerId, request));
+                .body(quizService.create(user.getId(), request));
     }
 
     @PatchMapping("/{quizId}")
     public ResponseEntity<QuizResponse> update(
+            @AuthenticationPrincipal User user,
             @PathVariable UUID quizId,
             @Valid @RequestBody QuizUpdateRequest changes) {
+        requireQuizAccess(user, quizId);
         return ResponseEntity.ok(quizService.update(quizId, changes));
     }
 
     @DeleteMapping("/{quizId}")
-    public ResponseEntity<Void> delete(@PathVariable UUID quizId) {
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID quizId) {
+        requireQuizAccess(user, quizId);
         quizService.delete(quizId);
         return ResponseEntity.noContent().build();
     }
 
-    /**
-     * "Start Full Assessment" — mở một lượt làm mới.
-     */
     @PostMapping("/{quizId}/attempts")
     public ResponseEntity<QuizResponse> startAttempt(
-            @PathVariable UUID quizId,
-            @RequestParam UUID userId) {
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID quizId) {
+        requireQuizAccess(user, quizId);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(quizService.startAttempt(quizId, userId));
+                .body(quizService.startAttempt(quizId, user.getId()));
     }
 
-    /**
-     * Nộp bài: ghi điểm và chuyển đề sang COMPLETED.
-     */
     @PostMapping("/{quizId}/attempts/submit")
     public ResponseEntity<QuizResponse> submitAttempt(
+            @AuthenticationPrincipal User user,
             @PathVariable UUID quizId,
-            @RequestParam UUID userId,
             @RequestBody(required = false) QuizAttemptRequest request) {
-        return ResponseEntity.ok(quizService.submitAttempt(quizId, userId, request));
+        requireQuizAccess(user, quizId);
+        return ResponseEntity.ok(quizService.submitAttempt(quizId, user.getId(), request));
+    }
+
+    private void requireQuizAccess(User user, UUID quizId) {
+        QuizResponse quiz = quizService.getQuiz(quizId, user.getId());
+        if (quiz.workspaceId() == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found");
+        }
+        workspaceAccess.requireReadAccess(user.getId(), quiz.workspaceId(), List.of());
     }
 }

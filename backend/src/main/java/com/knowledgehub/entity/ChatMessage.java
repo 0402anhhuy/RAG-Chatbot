@@ -32,6 +32,13 @@ public class ChatMessage {
     @Column(columnDefinition = "TEXT")
     private String sources;
 
+    /**
+     * Agent trace (thinking / tool / text parts) as JSON so the Stream and Graph
+     * views can replay the real run after a reload. Null for classic RAG messages.
+     */
+    @Column(columnDefinition = "TEXT")
+    private String parts;
+
     @Column(name = "token_count", nullable = false)
     private long tokenCount;
 

@@ -51,6 +51,11 @@ public class EntityMapper {
                 entity.getId(),
                 entity.getName(),
                 entity.getDescription(),
+                entity.getHub(),
+                entity.getIconKey(),
+                entity.getColor(),
+                entity.isPinned(),
+                entity.isArchived(),
                 entity.getOwner() != null ? entity.getOwner().getId() : null,
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
@@ -198,6 +203,7 @@ public class EntityMapper {
                 entity.getRole(),
                 entity.getContent(),
                 entity.getSources(),
+                entity.getParts(),
                 entity.getTokenCount(),
                 entity.getCost(),
                 entity.getCreatedAt()

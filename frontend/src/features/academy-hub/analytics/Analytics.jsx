@@ -32,7 +32,7 @@ const signed = (value) => {
     return `${rounded > 0 ? "+" : ""}${rounded}%`;
 };
 
-const Analytics = ({ onLaunchTool }) => {
+const Analytics = ({ workspaceId = null, onLaunchTool }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
@@ -42,12 +42,13 @@ const Analytics = ({ onLaunchTool }) => {
         () =>
             learningAnalyticsApi.get({
                 ownerId: sessionUser.id,
+                workspaceId,
                 userId: sessionUser.id,
                 range: timeRange,
             }),
-        [sessionUser?.id, timeRange],
+        [sessionUser?.id, workspaceId, timeRange],
         {
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             onError: (err) =>
                 showToast(err.message || "Unable to load learning analytics.", "error"),
         },

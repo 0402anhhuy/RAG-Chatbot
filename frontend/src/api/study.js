@@ -15,6 +15,26 @@ export const studyApi = {
         })}`);
     },
 
+    listSessions: (workspaceId) =>
+        request(`/study/sessions${buildQuery({ workspaceId })}`),
+
+    createSession: (workspaceId, title) =>
+        request(`/study/sessions${buildQuery({ workspaceId })}`, {
+            method: "POST",
+            body: JSON.stringify({ title }),
+        }),
+
+    renameSession: (sessionId, title) =>
+        request(`/study/sessions/${sessionId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ title }),
+        }),
+
+    deleteSession: (sessionId) =>
+        request(`/study/sessions/${sessionId}`, {
+            method: "DELETE",
+        }),
+
     // Upload file vào workspace của notebook (courseCode = NOTEBOOK để tách khỏi
     // tài liệu khóa học), rồi gắn document vừa tạo làm nguồn.
     uploadSource: (file, workspaceId) => {

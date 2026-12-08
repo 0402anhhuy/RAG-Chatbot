@@ -22,10 +22,12 @@ export const quizApi = {
         })}`);
     },
 
-    getById: (quizId, userId) => request(`/quizzes/${quizId}${userId ? `?userId=${userId}` : ""}`),
+    getById: (quizId) => request(`/quizzes/${quizId}`),
 
-    create: (ownerId, quiz) =>
-        request(`/quizzes${ownerId ? `?ownerId=${encodeURIComponent(ownerId)}` : ""}`, {
+    getQuestions: (quizId) => request(`/quizzes/${quizId}/questions`),
+
+    create: (_ownerId, quiz) =>
+        request("/quizzes", {
             method: "POST",
             body: JSON.stringify(quiz),
         }),
@@ -42,14 +44,14 @@ export const quizApi = {
         }),
 
     // "Start Full Assessment"
-    startAttempt: (quizId, userId) =>
-        request(`/quizzes/${quizId}/attempts?userId=${encodeURIComponent(userId)}`, {
+    startAttempt: (quizId) =>
+        request(`/quizzes/${quizId}/attempts`, {
             method: "POST",
         }),
 
     // Nộp bài: correctCount / questionCount để BE ghi điểm
-    submitAttempt: (quizId, userId, payload) =>
-        request(`/quizzes/${quizId}/attempts/submit?userId=${encodeURIComponent(userId)}`, {
+    submitAttempt: (quizId, payload) =>
+        request(`/quizzes/${quizId}/attempts/submit`, {
             method: "POST",
             body: JSON.stringify(payload || {}),
         }),

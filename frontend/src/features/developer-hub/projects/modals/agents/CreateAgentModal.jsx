@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     Bot,
     Loader2,
@@ -35,6 +35,7 @@ import { agentApi } from "@/api";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
 import Modal from "@/components/ui/Modal.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
+import DescriptionModal from "@/features/developer-hub/projects/modals/kanban-task/DescriptionModal.jsx";
 import "@/features/developer-hub/projects/modals/agents/CreateAgentModal.css";
 
 const AGENT_ICON_PALETTE = [
@@ -101,9 +102,11 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
     const [selectedIconId, setSelectedIconId] = useState("bot");
     const [selectedColor, setSelectedColor] = useState("#3B82F6");
     const [promptText, setPromptText] = useState("");
+    const [isPromptModalOpen, setIsPromptModalOpen] = useState(false);
     const [permissionPreset, setPermissionPreset] = useState("Full access");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formError, setFormError] = useState("");
+    const permissionFieldRef = useRef(null);
 
     // Reset form mỗi lần mở modal
     useEffect(() => {
@@ -113,6 +116,7 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
         setSelectedIconId("bot");
         setSelectedColor("#3B82F6");
         setPromptText("");
+        setIsPromptModalOpen(false);
         setPermissionPreset("Full access");
         setIsSubmitting(false);
         setFormError("");
@@ -154,6 +158,25 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
         }
     };
 
+    // BE chưa có endpoint generate prompt → báo lỗi rõ ràng, không bịa nội dung.
+    const generatePrompt = async ({ prompt }) => {
+        if (!String(prompt || "").trim()) {
+            throw new Error("Describe what the agent should do first.");
+        }
+        throw new Error(
+            "Prompt generation is not available yet: the backend has no generate endpoint.",
+        );
+    };
+
+    // Mở dropdown Permissions: cuộn field vào giữa vùng body để menu không bị cắt.
+    const scrollPermissionsIntoView = () => {
+        const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        permissionFieldRef.current?.scrollIntoView({
+            behavior: reduceMotion ? "auto" : "smooth",
+            block: "center",
+        });
+    };
+
     return (
         <Modal
             isOpen={isOpen}
@@ -161,6 +184,7 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
             title="Create Agent"
             subtitle="Create a new custom agent"
             size="lg"
+            bodyClassName="create-agent-modal-body"
             footer={
                 <>
                     <button type="button" className="btn-agent-cancel-pill" onClick={onClose}>
@@ -191,7 +215,9 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
         >
                     {/* Name * */}
                     <div className="modal-field-group">
-                        <label className="field-title-label">Name *</label>
+                        <label className="field-title-label">
+                            Name <span className="req-star">*</span>
+                        </label>
                         <input
                             type="text"
                             className="input-agent-name-pill"
@@ -255,22 +281,31 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
                         </div>
                     </div>
 
-                    {/* Prompt (Dashed Box) */}
+                    {/* Prompt — click mở modal soạn prompt lớn */}
                     <div className="modal-field-group">
-                        <label className="field-title-label">Prompt</label>
-                        <div className="prompt-dashed-box">
-                            <textarea
-                                className="prompt-native-textarea"
-                                rows={2}
-                                placeholder="Click to edit prompt, or ask VibeFlow to generate"
-                                value={promptText}
-                                onChange={(e) => setPromptText(e.target.value)}
-                            />
-                        </div>
+                        <label className="field-title-label" htmlFor="agent-prompt-trigger">
+                            Prompt
+                        </label>
+                        <button
+                            id="agent-prompt-trigger"
+                            type="button"
+                            className={`prompt-dashed-box prompt-dashed-trigger ${
+                                promptText ? "has-value" : ""
+                            }`}
+                            onClick={() => setIsPromptModalOpen(true)}
+                        >
+                            {promptText ? (
+                                <span className="prompt-preview-text">{promptText}</span>
+                            ) : (
+                                <span className="prompt-placeholder">
+                                    Click to edit prompt, or ask VibeFlow to generate
+                                </span>
+                            )}
+                        </button>
                     </div>
 
                     {/* Permissions */}
-                    <div className="modal-field-group">
+                    <div className="modal-field-group" ref={permissionFieldRef}>
                         <label className="field-title-label">Permissions</label>
                         <span className="field-preset-subtitle">Permission preset</span>
                         <CustomSelector
@@ -279,6 +314,8 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
                             onChange={(value) => setPermissionPreset(value)}
                             placeholder="Select permissions"
                             className="agent-permission-selector"
+                            portal
+                            onOpen={scrollPermissionsIntoView}
                         />
                         <small className="field-subnote-text">
                             {PERMISSION_HINTS[permissionPreset] ||
@@ -292,6 +329,31 @@ const CreateAgentModal = ({ isOpen, projectId, onClose, onCreated }) => {
                         </p>
                     )}
             </form>
+
+            <DescriptionModal
+                isOpen={isPromptModalOpen}
+                initialValue={promptText}
+                initialTab="edit"
+                generate={generatePrompt}
+                title="Generate Agent Prompt"
+                subtitle="Describe what the agent should do, then shape a reusable system prompt."
+                promptLabel="What should this agent do?"
+                promptPlaceholder="Describe the agent's role, responsibilities, constraints, and expected output..."
+                generatingText="Generating prompt…"
+                resultLabel="Generated prompt"
+                resultPlaceholder="Agent prompt will appear here..."
+                emptyPreviewText="Nothing to preview yet. Generate or write a prompt first."
+                readyText="Prompt generated — review before saving"
+                errorFallback="Could not generate a prompt. Please try again."
+                emptyResultError="The generator returned an empty prompt."
+                confirmOverwriteText="Generating will replace the current prompt. Continue?"
+                viewLabel="Prompt view"
+                onSave={(next) => {
+                    setPromptText(next);
+                    setIsPromptModalOpen(false);
+                }}
+                onClose={() => setIsPromptModalOpen(false)}
+            />
         </Modal>
     );
 };

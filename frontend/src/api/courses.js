@@ -16,8 +16,8 @@ export const courseApi = {
     getById: (courseId) => request(`/courses/${courseId}`),
 
     // "Join Course"
-    join: (ownerId, course) =>
-        request(`/courses${ownerId ? `?ownerId=${encodeURIComponent(ownerId)}` : ""}`, {
+    join: (_ownerId, course) =>
+        request("/courses", {
             method: "POST",
             body: JSON.stringify(course),
         }),

@@ -43,6 +43,9 @@ export const workbenchApi = {
             body: JSON.stringify({ path, content }),
         }),
 
+    // Skill thật trong thư mục skills/ (rag-service quét filesystem).
+    listSkills: (projectId) => request(`/projects/${projectId}/workbench/skills`),
+
     getSettings: (projectId, conversationId) => {
         const query = conversationId ? `?conversationId=${conversationId}` : "";
         return request(`/projects/${projectId}/workbench/settings${query}`);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListTree, Waypoints, AlertTriangle, Check, Loader2 } from "lucide-react";
 import AgentBeam from "./AgentBeam.jsx";
 import AgentNode from "./AgentNode.jsx";
@@ -97,6 +97,60 @@ const TOOL_TEXT = {
     subagent: { run: "Đang gọi agent", done: "Đã gọi agent" },
 };
 
+/* ------------------------------------------------------- time / token stats */
+
+/** Thời lượng một part (đang chạy thì tính tới `now`). */
+const durationOfPart = (part, now = Date.now()) => {
+    const started = Number(part?.startedAt) || 0;
+    if (!started) return 0;
+    const ended =
+        Number(part?.endedAt) || (part.status === "running" ? now : started);
+    return Math.max(0, ended - started);
+};
+
+/** Ước lượng token của một part từ nội dung (BE chỉ trả usage theo cả lượt). */
+const inputChars = (input) => {
+    if (input == null) return 0;
+    if (typeof input === "string") return input.length;
+    try {
+        return String(JSON.stringify(input) || "").length;
+    } catch {
+        return 0;
+    }
+};
+
+const tokensOfPart = (part) => {
+    const explicit = Number(part?.tokens ?? part?.meta?.tokens);
+    if (Number.isFinite(explicit) && explicit > 0) return Math.round(explicit);
+
+    const chars =
+        String(part?.text || "").length +
+        inputChars(part?.input) +
+        String(part?.output || "").length;
+    return Math.ceil(chars / 4);
+};
+
+/** 850 → "850 ms", 42600 → "42.6 s", 92000 → "1m 32s" */
+const formatDuration = (ms) => {
+    const value = Math.max(0, Number(ms) || 0);
+    if (value < 1000) return `${Math.round(value)} ms`;
+    if (value < 60000) {
+        const seconds = value / 1000;
+        return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
+    }
+    const minutes = Math.floor(value / 60000);
+    const seconds = Math.round((value % 60000) / 1000);
+    return `${minutes}m ${seconds}s`;
+};
+
+/** 812 → "812", 1240 → "1.2k", 12800 → "13k" */
+const formatTokens = (tokens) => {
+    const value = Math.max(0, Math.round(Number(tokens) || 0));
+    if (value < 1000) return `${value}`;
+    if (value < 10000) return `${(value / 1000).toFixed(1)}k`;
+    return `${Math.round(value / 1000)}k`;
+};
+
 /** Đối tượng của tool: đường dẫn file, câu lệnh… để ghép vào câu log. */
 const toolTarget = (part) => {
     const input = part?.input;
@@ -109,6 +163,8 @@ const toolTarget = (part) => {
         input.filePath ||
         input.filename ||
         input.target ||
+        input.skill ||
+        input.skillId ||
         input.pattern ||
         input.query ||
         input.command;
@@ -116,7 +172,7 @@ const toolTarget = (part) => {
 };
 
 /** part → một dòng feed: nhãn node (màu riêng) + câu log + trạng thái. */
-const feedEntryOf = (part) => {
+const feedEntryOf = (part, now = Date.now()) => {
     const nodeId = nodeIdOfPart(part);
     const meta = nodeId ? AGENT_MAP_BY_ID[nodeId] : null;
     const state =
@@ -127,16 +183,21 @@ const feedEntryOf = (part) => {
               : part.status === "running"
                 ? "running"
                 : "done";
+    const ms = durationOfPart(part, now);
+    const tokens = tokensOfPart(part);
 
     if (part.type === PART_TYPE.TEXT) {
         const response = AGENT_MAP_BY_ID.response;
         return {
             id: part.id,
+            nodeId: "response",
             label: response.label,
             color: response.color,
             text: part.text || "",
             isPill: true,
             state,
+            ms,
+            tokens,
         };
     }
 
@@ -144,6 +205,7 @@ const feedEntryOf = (part) => {
         const thinking = AGENT_MAP_BY_ID.thinking;
         return {
             id: part.id,
+            nodeId: "thinking",
             label: thinking.label,
             color: thinking.color,
             text:
@@ -151,6 +213,8 @@ const feedEntryOf = (part) => {
                     ? "Copilot is thinking…"
                     : "Copilot has finished thinking",
             state,
+            ms,
+            tokens,
         };
     }
 
@@ -179,10 +243,13 @@ const feedEntryOf = (part) => {
 
     return {
         id: part.id || tool,
+        nodeId,
         label: meta?.label || "Tool",
         color: meta?.color || AGENT_IDLE_COLOR,
         text,
         state,
+        ms,
+        tokens,
     };
 };
 
@@ -207,6 +274,8 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
     );
     const feedRef = useRef(null);
     const reducedMotion = useReducedMotion();
+    const [selectedNodeId, setSelectedNodeId] = useState(null);
+    const [now, setNow] = useState(Date.now());
     // Có lượt mới → tự chuyển sang lượt đó
     useEffect(() => {
         if (turns.length) setTurnIndex(turns.length - 1);
@@ -219,6 +288,18 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
     const turn = turns[safeIndex] || null;
     const assistant = turn?.assistant || null;
     const parts = useMemo(() => assistant?.parts || [], [assistant]);
+
+    // Đang có part chạy → nhích đồng hồ để thời lượng tự cộng dồn.
+    const hasRunning = parts.some((part) => part.status === "running");
+    useEffect(() => {
+        if (!hasRunning) return undefined;
+        const id = window.setInterval(() => setNow(Date.now()), 500);
+        return () => window.clearInterval(id);
+    }, [hasRunning]);
+
+    // Đổi lượt → bỏ lọc node, tránh feed trống vì node không có trong lượt mới.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => setSelectedNodeId(null), [turn?.id, safeIndex]);
 
     // Lượt cuối đang chạy → animate; xem lại lượt cũ → settle, sáng các node đã dùng.
     const isLiveTurn = turns.length > 0 && safeIndex === turns.length - 1;
@@ -239,10 +320,62 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
         turnKey,
     });
 
-    const feedEntries = useMemo(() => parts.map(feedEntryOf), [parts]);
+    const feedEntries = useMemo(
+        () => parts.map((part) => feedEntryOf(part, now)),
+        [parts, now],
+    );
+
+    // Tổng hợp theo node: số step, thời gian, token (ước lượng từ nội dung).
+    const nodeStats = useMemo(() => {
+        const stats = {};
+        feedEntries.forEach((entry) => {
+            if (!entry.nodeId) return;
+            const current = stats[entry.nodeId] || {
+                steps: 0,
+                ms: 0,
+                tokens: 0,
+            };
+            stats[entry.nodeId] = {
+                steps: current.steps + 1,
+                ms: current.ms + entry.ms,
+                tokens: current.tokens + entry.tokens,
+            };
+        });
+        return stats;
+    }, [feedEntries]);
+
+    const totalStats = useMemo(
+        () =>
+            feedEntries.reduce(
+                (acc, entry) => ({
+                    steps: acc.steps + 1,
+                    ms: acc.ms + entry.ms,
+                    tokens: acc.tokens + entry.tokens,
+                }),
+                { steps: 0, ms: 0, tokens: 0 },
+            ),
+        [feedEntries],
+    );
+
+    const selectedMeta = selectedNodeId
+        ? AGENT_MAP_BY_ID[selectedNodeId]
+        : null;
+    const selectedStats = selectedNodeId
+        ? nodeStats[selectedNodeId] || { steps: 0, ms: 0, tokens: 0 }
+        : null;
+    const scopeStats = selectedStats || totalStats;
+    const visibleEntries = selectedNodeId
+        ? feedEntries.filter((entry) => entry.nodeId === selectedNodeId)
+        : feedEntries;
+
+    const toggleNode = useCallback(
+        (nodeId) =>
+            setSelectedNodeId((prev) => (prev === nodeId ? null : nodeId)),
+        [],
+    );
 
     // Log luôn bám dòng mới nhất khi stream chạy
-    const feedTail = `${parts.length}:${parts[parts.length - 1]?.text?.length || 0}`;
+    const feedTail = `${selectedNodeId || "all"}:${parts.length}:${parts[parts.length - 1]?.text?.length || 0}`;
     useEffect(() => {
         const el = feedRef.current;
         if (el) el.scrollTop = el.scrollHeight;
@@ -386,7 +519,7 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
                                     );
                                 })}
 
-                                {/* Beam: chạy đúng trên các đường nối ở trên (tắt khi reduced-motion) */}
+                                {/* Beam: nhiều hạt chạy trên mỗi đường nối, tắt khi reduced-motion */}
                                 {!reducedMotion &&
                                     NODE_POSITIONS.map((position) => {
                                         const node = nodes[position.id];
@@ -402,6 +535,11 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
                                                 color={edgeColorOf(node)}
                                                 mode={node.beam.mode}
                                                 token={node.beam.token}
+                                                particles={
+                                                    node.beam.mode === "loop"
+                                                        ? 4
+                                                        : 3
+                                                }
                                             />
                                         );
                                     })}
@@ -461,6 +599,9 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
                                         meta={AGENT_MAP_BY_ID[position.id]}
                                         position={position}
                                         reducedMotion={reducedMotion}
+                                        selected={selectedNodeId === position.id}
+                                        onSelect={toggleNode}
+                                        stats={nodeStats[position.id]}
                                     />
                                 ))}
                             </svg>
@@ -470,13 +611,61 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
                                 ref={feedRef}
                                 aria-label="Activity log"
                             >
+                                {feedEntries.length > 0 && (
+                                    <div
+                                        className="agent-feed-head"
+                                        style={{
+                                            "--feed-color":
+                                                selectedMeta?.color ||
+                                                AGENT_IDLE_COLOR,
+                                        }}
+                                    >
+                                        <span className="agent-feed-head-label">
+                                            {selectedMeta
+                                                ? `${selectedMeta.label} only`
+                                                : "All steps"}
+                                        </span>
+                                        <span className="agent-feed-head-stat">
+                                            {scopeStats.steps} step
+                                            {scopeStats.steps === 1 ? "" : "s"}
+                                        </span>
+                                        <span className="agent-feed-head-stat">
+                                            {formatDuration(scopeStats.ms)}
+                                        </span>
+                                        <span
+                                            className="agent-feed-head-stat"
+                                            title="Token ước lượng từ nội dung của bước"
+                                        >
+                                            ~{formatTokens(scopeStats.tokens)} tok
+                                        </span>
+                                        {selectedNodeId && (
+                                            <button
+                                                type="button"
+                                                className="agent-feed-showall"
+                                                onClick={() =>
+                                                    setSelectedNodeId(null)
+                                                }
+                                            >
+                                                show all
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+
                                 {feedEntries.length === 0 && (
                                     <p className="agent-feed-empty">
                                         Waiting for the first step…
                                     </p>
                                 )}
 
-                                {feedEntries.map((entry, index) => {
+                                {feedEntries.length > 0 &&
+                                    visibleEntries.length === 0 && (
+                                        <p className="agent-feed-empty">
+                                            This node has no steps in this turn.
+                                        </p>
+                                    )}
+
+                                {visibleEntries.map((entry, index) => {
                                     const key = `feed-${entry.id || index}`;
                                     const running = entry.state === "running";
 
@@ -512,12 +701,16 @@ const GraphView = ({ messages, runStatus = "idle", emptyState = null }) => {
                                             style={{
                                                 "--feed-color": entry.color,
                                             }}
+                                            title={`~${formatTokens(entry.tokens)} tok`}
                                         >
                                             <span className="agent-feed-tag">
                                                 [{entry.label}]
                                             </span>
                                             <span className="agent-feed-text">
                                                 {entry.text}
+                                            </span>
+                                            <span className="agent-feed-time">
+                                                {formatDuration(entry.ms)}
                                             </span>
                                         </div>
                                     );

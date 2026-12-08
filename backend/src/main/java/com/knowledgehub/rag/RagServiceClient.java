@@ -1,12 +1,20 @@
 package com.knowledgehub.rag;
 
-import java.time.Duration;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.knowledgehub.dto.response.WorkbenchSkillResponse;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
@@ -27,6 +35,9 @@ public class RagServiceClient {
             new ParameterizedTypeReference<>() {};
 
     private final RestClient client;
+    private final HttpClient streamClient;
+    private final String baseUrl;
+    private final String apiKey;
     private final int maxRetries;
 
     public RagServiceClient(
@@ -38,10 +49,15 @@ public class RagServiceClient {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout((int) connectTimeout.toMillis());
         requestFactory.setReadTimeout((int) readTimeout.toMillis());
+        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.apiKey = apiKey;
         this.client = RestClient.builder()
-                .baseUrl(baseUrl)
+                .baseUrl(this.baseUrl)
                 .requestFactory(requestFactory)
                 .defaultHeader("X-API-Key", apiKey)
+                .build();
+        this.streamClient = HttpClient.newBuilder()
+                .connectTimeout(connectTimeout)
                 .build();
         this.maxRetries = Math.max(0, Math.min(maxRetries, 3));
     }
@@ -51,6 +67,72 @@ public class RagServiceClient {
                 .uri("/api/v1/health/readiness")
                 .retrieve()
                 .body(MAP_TYPE)));
+    }
+
+    /**
+     * Skill packages scanned from the real {@code skills/} folder by rag-service.
+     */
+    public List<WorkbenchSkillResponse> listSkills() {
+        Map<String, Object> response = execute(() -> requireBody(client.get()
+                .uri("/api/v1/skills")
+                .retrieve()
+                .body(MAP_TYPE)));
+        Object raw = response.get("data");
+        if (!(raw instanceof List<?> items)) {
+            return List.of();
+        }
+        ObjectMapper mapper = new ObjectMapper();
+        return items.stream()
+                .filter(Map.class::isInstance)
+                .map(item -> mapper.convertValue(item, WorkbenchSkillResponse.class))
+                .toList();
+    }
+
+    /**
+     * Proxy a real agent SSE run. Lines are forwarded as they arrive so Spring's
+     * response stays open while rag-service reads skills and streams the model.
+     */
+    public void streamAgent(String jsonBody, RagCallContext context, Consumer<String> onLine) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(
+                        URI.create(baseUrl + "/api/v1/agent/stream"))
+                .version(HttpClient.Version.HTTP_1_1)
+                .timeout(Duration.ofMinutes(10))
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        if (apiKey != null && !apiKey.isBlank()) {
+            builder.header("X-API-Key", apiKey);
+        }
+        if (context != null) {
+            if (context.hasUser()) {
+                builder.header("X-User-Id", context.userId());
+            }
+            if (context.workspaceIds() != null && !context.workspaceIds().isEmpty()) {
+                builder.header("X-User-Workspaces", String.join(",", context.workspaceIds()));
+            }
+        }
+
+        try {
+            HttpResponse<Stream<String>> response = streamClient.send(
+                    builder.build(), HttpResponse.BodyHandlers.ofLines());
+            try (Stream<String> lines = response.body()) {
+                if (response.statusCode() != 200) {
+                    String detail = lines.limit(8).reduce("", (left, right) -> left + right + "\n");
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_GATEWAY,
+                            "RAG agent stream failed with status " + response.statusCode()
+                                    + (detail.isBlank() ? "" : ": " + detail.trim()));
+                }
+                lines.forEach(onLine);
+            }
+        } catch (IOException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY, "RAG agent stream was interrupted", exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "RAG agent stream was interrupted", exception);
+        }
     }
 
     public Map<String, Object> sendMessage(

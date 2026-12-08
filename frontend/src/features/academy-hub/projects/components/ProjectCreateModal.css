@@ -1,0 +1,115 @@
+.apm-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.apm-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.apm-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.apm-input,
+.apm-textarea {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-card);
+    color: var(--text-primary);
+    padding: 10px 13px;
+    font-size: 0.82rem;
+    font-family: inherit;
+}
+
+.apm-input {
+    height: 40px;
+}
+
+.apm-textarea {
+    resize: vertical;
+    line-height: 1.55;
+}
+
+.apm-input:focus,
+.apm-textarea:focus {
+    border-color: var(--text-primary);
+}
+
+.apm-icon-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.apm-icon-btn {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-card);
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition:
+        border-color 0.12s ease,
+        color 0.12s ease,
+        background-color 0.12s ease;
+}
+
+.apm-icon-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+.apm-icon-btn.selected {
+    border-color: var(--text-primary);
+    background: var(--surface-sunken-2);
+    color: var(--text-primary);
+}
+
+.apm-color-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.apm-color-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    transition:
+        transform 0.12s ease,
+        border-color 0.12s ease;
+}
+
+.apm-color-dot:hover {
+    transform: scale(1.08);
+}
+
+.apm-color-dot.active {
+    border-color: var(--text-primary);
+    transform: scale(1.12);
+}
+
+.apm-error {
+    font-size: 0.76rem;
+    color: var(--danger);
+}
+
+.apm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 4px;
+}

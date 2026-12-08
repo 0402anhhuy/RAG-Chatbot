@@ -63,6 +63,11 @@ public class WorkspaceServiceImpl implements WorkspaceService {
 
         if (changes.name() != null) workspace.setName(changes.name());
         if (changes.description() != null) workspace.setDescription(changes.description());
+        if (changes.hub() != null) workspace.setHub(changes.hub());
+        if (changes.iconKey() != null) workspace.setIconKey(changes.iconKey());
+        if (changes.color() != null) workspace.setColor(changes.color());
+        if (changes.pinned() != null) workspace.setPinned(changes.pinned());
+        if (changes.archived() != null) workspace.setArchived(changes.archived());
 
         Workspace updated = workspaceRepository.save(workspace);
         return entityMapper.toWorkspaceResponse(updated);

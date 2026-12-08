@@ -40,7 +40,7 @@ const SEMESTER_OPTIONS = (() => {
     return options.reverse();
 })();
 
-const Courses = ({ onLaunchTool }) => {
+const Courses = ({ workspaceId = null, onLaunchTool }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
@@ -71,13 +71,14 @@ const Courses = ({ onLaunchTool }) => {
         () =>
             courseApi.list({
                 ownerId: sessionUser.id,
+                workspaceId,
                 status: activeFilter === "all" ? undefined : activeFilter,
                 search: searchQuery.trim() || undefined,
             }),
-        [sessionUser?.id, activeFilter, searchQuery],
+        [sessionUser?.id, workspaceId, activeFilter, searchQuery],
         {
             initialData: [],
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             debounceMs: 300,
             onError: (err) => showToast(err.message || "Unable to load your courses.", "error"),
         },
@@ -101,6 +102,7 @@ const Courses = ({ onLaunchTool }) => {
         try {
             setJoining(true);
             const created = await courseApi.join(sessionUser.id, {
+                workspaceId,
                 code: joinForm.code.trim(),
                 title: joinForm.title.trim(),
                 semester: joinForm.semester || null,
@@ -257,7 +259,9 @@ const Courses = ({ onLaunchTool }) => {
 
                     <div className="join-form-grid">
                         <div className="join-field-group">
-                            <label>Course Code *</label>
+                            <label>
+                                Course Code <span className="req-star">*</span>
+                            </label>
                             <input
                                 type="text"
                                 className="join-input-control"
@@ -270,7 +274,9 @@ const Courses = ({ onLaunchTool }) => {
                         </div>
 
                         <div className="join-field-group">
-                            <label>Course Title *</label>
+                            <label>
+                                Course Title <span className="req-star">*</span>
+                            </label>
                             <input
                                 type="text"
                                 className="join-input-control"

@@ -68,6 +68,20 @@ const DescriptionModal = ({
     generate,
     /** Ngữ cảnh thêm từ form (title, projectId) — chỉ chuyển tiếp cho `generate`. */
     context = null,
+    // Copy có thể ghi đè để tái dùng modal cho nội dung khác (vd. prompt agent).
+    title = "Generate Task Description",
+    subtitle = "Describe what the task should do, then generate a structured description.",
+    promptLabel = "What should this task do?",
+    promptPlaceholder = "Describe the task requirements, acceptance criteria, or technical context...",
+    generatingText = "Generating description…",
+    resultLabel = "Generated description",
+    resultPlaceholder = "Generated description will appear here...",
+    emptyPreviewText = "Nothing to preview yet. Generate or write a description first.",
+    readyText = "Description generated — review before saving",
+    errorFallback = "Could not generate a description. Please try again.",
+    emptyResultError = "The generator returned an empty description.",
+    confirmOverwriteText = "Generating will replace the current description. Continue?",
+    viewLabel = "Description view",
 }) => {
     const [prompt, setPrompt] = useState("");
     const [draft, setDraft] = useState(initialValue);
@@ -138,7 +152,7 @@ const DescriptionModal = ({
             });
             if (!aliveRef.current || requestRef.current !== requestId) return;
             if (typeof result !== "string" || !result.trim()) {
-                throw new Error("The generator returned an empty description.");
+                throw new Error(emptyResultError);
             }
             setDraft(result);
             setTab("edit");
@@ -146,10 +160,7 @@ const DescriptionModal = ({
         } catch (err) {
             if (!aliveRef.current || requestRef.current !== requestId) return;
             // Giữ nguyên yêu cầu đã nhập và nội dung cũ.
-            setError(
-                err?.message ||
-                    "Could not generate a description. Please try again.",
-            );
+            setError(err?.message || errorFallback);
             setState("error");
         } finally {
             if (aliveRef.current && requestRef.current === requestId)
@@ -191,21 +202,18 @@ const DescriptionModal = ({
                 className="dm-card"
                 role="dialog"
                 aria-modal="true"
-                aria-label="Generate Task Description"
+                aria-label={title}
             >
                 <header className="dm-header">
                     <div className="dm-heading">
-                        <h3>Generate Task Description</h3>
-                        <p>
-                            Describe what the task should do, then generate a
-                            structured description.
-                        </p>
+                        <h3>{title}</h3>
+                        <p>{subtitle}</p>
                     </div>
                     <button
                         type="button"
                         className="dm-close"
                         onClick={requestClose}
-                        aria-label="Close generate description"
+                        aria-label={`Close ${title.toLowerCase()}`}
                     >
                         <X size={17} />
                     </button>
@@ -215,10 +223,10 @@ const DescriptionModal = ({
                     {/* ---------- Cột trái: yêu cầu ---------- */}
                     <section
                         className="dm-pane dm-pane-prompt"
-                        aria-label="Task requirements"
+                        aria-label={promptLabel}
                     >
                         <label className="dm-eyebrow" htmlFor="dm-prompt">
-                            What should this task do?
+                            {promptLabel}
                         </label>
                         <textarea
                             id="dm-prompt"
@@ -226,7 +234,7 @@ const DescriptionModal = ({
                             className="dm-textarea dm-prompt-input"
                             value={prompt}
                             onChange={(event) => setPrompt(event.target.value)}
-                            placeholder="Describe the task requirements, acceptance criteria, or technical context..."
+                            placeholder={promptPlaceholder}
                             disabled={isGenerating}
                         />
                         <div className="dm-prompt-footer">
@@ -252,12 +260,12 @@ const DescriptionModal = ({
                     {/* ---------- Cột phải: kết quả ---------- */}
                     <section
                         className="dm-pane dm-pane-result"
-                        aria-label="Generated description"
+                        aria-label={resultLabel}
                     >
                         <div
                             className="dm-tabs"
                             role="tablist"
-                            aria-label="Description view"
+                            aria-label={viewLabel}
                         >
                             <button
                                 type="button"
@@ -290,7 +298,7 @@ const DescriptionModal = ({
                                         className="dm-spinner"
                                         aria-hidden="true"
                                     />
-                                    <span>Generating description…</span>
+                                    <span>{generatingText}</span>
                                 </div>
                             )}
 
@@ -303,7 +311,7 @@ const DescriptionModal = ({
                                         setDraft(event.target.value);
                                         if (error) setError("");
                                     }}
-                                    placeholder="Generated description will appear here..."
+                                    placeholder={resultPlaceholder}
                                     disabled={isGenerating}
                                 />
                             ) : (
@@ -323,8 +331,7 @@ const DescriptionModal = ({
                                         />
                                     ) : (
                                         <p className="dm-preview-empty">
-                                            Nothing to preview yet. Generate or
-                                            write a description first.
+                                            {emptyPreviewText}
                                         </p>
                                     )}
                                 </div>
@@ -346,7 +353,7 @@ const DescriptionModal = ({
                             : state === "error"
                               ? "Generation failed"
                               : state === "ready"
-                                ? "Description generated — review before saving"
+                                ? readyText
                                 : ""}
                     </span>
                     <div className="dm-footer-actions">
@@ -379,7 +386,7 @@ const DescriptionModal = ({
                         >
                             <p>
                                 {confirm === CONFIRM_OVERWRITE
-                                    ? "Generating will replace the current description. Continue?"
+                                    ? confirmOverwriteText
                                     : "You have unsaved changes. Discard them?"}
                             </p>
                             <div className="dm-confirm-actions">

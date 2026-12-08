@@ -4,6 +4,7 @@ import com.knowledgehub.dto.request.StudyMessageRequest;
 import com.knowledgehub.dto.request.StudyNoteRequest;
 import com.knowledgehub.dto.request.StudySourceRequest;
 import com.knowledgehub.dto.request.StudyStudioRequest;
+import com.knowledgehub.dto.response.StudySessionSummaryResponse;
 import com.knowledgehub.dto.response.StudyWorkspaceResponse;
 
 import java.util.List;
@@ -26,6 +27,14 @@ public interface StudyService {
      * có).
      */
     StudyWorkspaceResponse getWorkspace(UUID ownerId, UUID workspaceId, UUID sessionId);
+
+    List<StudySessionSummaryResponse> listSessions(UUID ownerId, UUID workspaceId);
+
+    StudyWorkspaceResponse createSession(UUID ownerId, UUID workspaceId, String title);
+
+    StudyWorkspaceResponse renameSession(UUID ownerId, UUID sessionId, String title);
+
+    void deleteSession(UUID ownerId, UUID sessionId);
 
     StudyWorkspaceResponse addSource(UUID ownerId, UUID sessionId, StudySourceRequest request);
 

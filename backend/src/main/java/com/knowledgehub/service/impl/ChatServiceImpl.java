@@ -227,6 +227,7 @@ public class ChatServiceImpl implements ChatService {
         message.setContent(request.content());
         message.setRole(request.role() != null ? request.role() : MessageRole.USER);
         message.setSources(request.sources());
+        message.setParts(request.parts());
         message.setTokenCount(request.tokens() != null ? request.tokens() : 0L);
         message.setCost(request.cost() != null ? request.cost() : 0d);
 

@@ -7,6 +7,7 @@ import com.knowledgehub.dto.request.WorkbenchSyncRequest;
 import com.knowledgehub.dto.response.WorkbenchFileContentResponse;
 import com.knowledgehub.dto.response.WorkbenchFileResponse;
 import com.knowledgehub.dto.response.WorkbenchSettingsResponse;
+import com.knowledgehub.dto.response.WorkbenchSkillResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -44,4 +45,22 @@ public interface WorkbenchService {
 
     WorkbenchSettingsResponse updateSettings(
             UUID projectId, UUID conversationId, WorkbenchSettingsUpdateRequest request);
+
+    /**
+     * Danh sách skill thật đang có trong thư mục {@code skills/} (do rag-service
+     * quét filesystem và trả về).
+     */
+    List<WorkbenchSkillResponse> listSkills();
+
+    /** Project phải tồn tại trước khi đọc catalog skill. */
+    void requireProject(UUID projectId);
+
+    /** Conversation phải thuộc đúng project trước khi chạy agent. */
+    void requireConversation(UUID projectId, UUID conversationId);
+
+    /**
+     * Ngữ cảnh project gửi kèm lượt chạy: cây file + nội dung các file được
+     * nhắc bằng {@code @path} trong prompt.
+     */
+    String buildAgentContext(UUID projectId, String query);
 }

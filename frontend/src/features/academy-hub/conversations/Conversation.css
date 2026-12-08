@@ -1377,3 +1377,120 @@
     cursor: not-allowed;
 }
 
+
+/* Project chat sessions */
+.chat-sessions-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+    min-height: 0;
+}
+
+.chat-sessions-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.chat-sessions-head h3 {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+}
+
+.btn-chat-new {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-card);
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-chat-new:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+.chat-session-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 150px;
+    overflow-y: auto;
+}
+
+.chat-session-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.chat-session-item:hover {
+    background: var(--surface-sunken);
+}
+
+.chat-session-item.active {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.chat-session-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.chat-session-copy strong {
+    font-size: 0.76rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat-session-copy small {
+    font-size: 0.66rem;
+    color: var(--text-muted);
+}
+
+.chat-session-actions {
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+}
+
+.chat-session-item:hover .chat-session-actions,
+.chat-session-item.active .chat-session-actions {
+    opacity: 1;
+}
+
+.chat-session-actions button {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.chat-session-actions button:hover {
+    background: var(--surface-card);
+    color: var(--text-primary);
+}

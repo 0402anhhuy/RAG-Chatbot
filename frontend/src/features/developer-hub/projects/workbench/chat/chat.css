@@ -655,8 +655,8 @@
 /* --------------------------------------------------------- activity feed */
 
 .agent-feed {
-    flex: 0 0 304px;
-    width: 304px;
+    flex: 0 0 336px;
+    width: 336px;
     height: 100%;
     min-height: 0;
     overflow-y: auto;
@@ -775,6 +775,70 @@
     color: var(--text-faint);
 }
 
+/* Header của feed: phạm vi đang xem (all / node) + tổng hợp step · time · token */
+.agent-feed-head {
+    position: sticky;
+    top: -14px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    margin: -14px -14px 5px;
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid var(--border-faint);
+    background: color-mix(in srgb, var(--surface-sunken) 82%, var(--surface-card));
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.agent-feed-head-label {
+    font-weight: 700;
+    color: color-mix(in srgb, var(--feed-color, var(--accent)) 76%, var(--text-primary));
+    white-space: nowrap;
+}
+
+.agent-feed-head-stat {
+    color: var(--text-faint);
+    white-space: nowrap;
+}
+.agent-feed-head-stat::before {
+    content: "·";
+    margin-right: 6px;
+    color: var(--text-faint);
+}
+
+.agent-feed-showall {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    text-underline-offset: 2px;
+}
+.agent-feed-showall:hover {
+    color: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
+    text-decoration: underline;
+}
+
+/* Thời lượng từng bước nằm cuối dòng, canh phải */
+.agent-feed-time {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding-left: 8px;
+    color: var(--text-faint);
+    font-size: 0.64rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.agent-feed-row.running .agent-feed-time {
+    color: color-mix(in srgb, var(--feed-color, var(--accent)) 60%, var(--text-faint));
+}
+
 @keyframes agent-feed-in {
     from {
         opacity: 0;
@@ -801,6 +865,10 @@
         border-left: 0;
         border-top: 1px solid var(--border-faint);
         padding: 10px 14px 12px;
+    }
+    .agent-feed-head {
+        top: -10px;
+        margin-top: -10px;
     }
 }
 
@@ -875,6 +943,10 @@
 .agent-hub.state-done .agent-hub-disc {
     fill: color-mix(in srgb, var(--hub-color, var(--success)) 10%, var(--surface-card, #fff));
 }
+/* Hub đang chạy: quầng sáng nhẹ để nhiều hạt beam đổ về đọc rõ hơn */
+.agent-hub.state-running .agent-hub-disc {
+    animation: agent-hub-pulse 1.8s ease-in-out infinite;
+}
 .agent-hub.state-error .agent-hub-disc {
     fill: color-mix(in srgb, var(--danger) 10%, var(--surface-card, #fff));
     stroke: color-mix(in srgb, var(--danger) 50%, var(--border));
@@ -910,11 +982,42 @@
     text-anchor: middle;
 }
 
-/* nodes — chỉ để đọc, không bấm/hover */
+/* nodes — bấm để lọc activity log theo node */
 .agent-node {
     cursor: default;
     transition: opacity 200ms ease;
+    outline: none;
 }
+.agent-node.is-clickable {
+    cursor: pointer;
+}
+.agent-node-hit {
+    pointer-events: all;
+}
+.agent-node.is-clickable:hover .agent-node-disc,
+.agent-node.is-clickable:focus-visible .agent-node-disc {
+    fill: color-mix(in srgb, var(--node-color) 22%, var(--surface-card, #fff));
+}
+.agent-node.is-clickable:hover .agent-node-border,
+.agent-node.is-clickable:focus-visible .agent-node-border {
+    stroke-width: 1.4;
+}
+.agent-node.is-selected .agent-node-disc {
+    fill: color-mix(in srgb, var(--node-color) 26%, var(--surface-card, #fff));
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--node-color) 55%, transparent));
+}
+.agent-node.is-selected .agent-node-border {
+    stroke-width: 1.5;
+}
+.agent-node-select {
+    fill: none;
+    stroke: var(--node-color);
+    stroke-width: 0.9;
+    stroke-dasharray: 2.5 3;
+    opacity: 0.85;
+    pointer-events: none;
+}
+
 .agent-node-disc {
     fill: var(--surface-card, #fff);
     pointer-events: none;
@@ -992,6 +1095,17 @@
         transform: rotate(360deg);
     }
 }
+
+@keyframes agent-hub-pulse {
+    0%,
+    100% {
+        filter: drop-shadow(0 0 0 transparent);
+    }
+    50% {
+        filter: drop-shadow(0 0 5px var(--hub-color, var(--accent)));
+    }
+}
+
 /* Ring SVG xoay quanh gốc của <g> đang chứa nó (xem transform-box: view-box).
    Nhờ vậy cung progress luôn nằm đúng trên vòng tròn của node/hub. */
 
@@ -1154,7 +1268,8 @@
         animation: none !important;
     }
     .agent-node-progress.is-spinning,
-    .agent-hub-progress.is-spinning {
+    .agent-hub-progress.is-spinning,
+    .agent-hub.state-running .agent-hub-disc {
         animation: none !important;
     }
     .agent-caret {
@@ -1165,4 +1280,129 @@
 /* Cột chat hẹp trong IDE: giảm padding cho đỡ chật */
 .wb-column-chat-pane:not(.is-standalone) .agent-stream-scroll {
     padding: 8px;
+}
+/* ============================================================
+   Stream assistant response: one large pill containing the
+   nested Thinking pill + the response body.
+   ============================================================ */
+.agent-message.assistant {
+    gap: 7px;
+}
+
+.agent-response-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 2px;
+}
+
+.agent-response-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.agent-response-brand svg {
+    color: #ec4899;
+}
+
+.agent-model-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background-color: var(--surface-sunken-2);
+    color: var(--text-secondary);
+    font-size: 0.64rem;
+    white-space: nowrap;
+}
+
+.agent-model-chip svg {
+    color: var(--text-muted);
+}
+
+.agent-response-time {
+    margin-left: auto;
+    color: var(--text-faint);
+    font-size: 0.64rem;
+    white-space: nowrap;
+}
+
+.agent-response-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background-color: var(--surface-card);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.03);
+}
+
+.agent-thinking-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.agent-thinking-stack .thinking-card {
+    border-radius: 10px;
+}
+
+.agent-response-body {
+    min-width: 0;
+    padding: 2px 10px 4px;
+}
+
+.agent-response-body > * + * {
+    margin-top: 8px;
+}
+
+.agent-response-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 4px;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+}
+
+.agent-response-foot button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.68rem;
+    cursor: pointer;
+}
+
+.agent-response-foot button:hover {
+    background-color: var(--frame-hover-bg);
+    color: var(--text-primary);
+}
+
+.agent-response-foot button.is-active {
+    color: var(--accent);
+}
+
+.agent-response-meta {
+    margin-left: auto;
+    color: var(--text-faint);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    white-space: nowrap;
 }

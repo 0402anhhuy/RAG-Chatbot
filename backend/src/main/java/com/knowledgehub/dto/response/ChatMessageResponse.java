@@ -10,6 +10,7 @@ public record ChatMessageResponse(
         MessageRole role,
         String content,
         String sources,
+        String parts,
         long tokens,
         double cost,
         Instant createdAt) {

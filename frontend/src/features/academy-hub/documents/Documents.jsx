@@ -14,7 +14,6 @@ import {
     Loader2,
     MoreHorizontal,
     Pencil,
-    Presentation,
     Search,
     Sparkles,
     Table2,
@@ -33,13 +32,20 @@ import {
     Clock,
     Save,
     Minimize2,
+    RefreshCw,
 } from "lucide-react";
+import { Document as PdfDocument, Page as PdfPage, pdfjs } from "react-pdf";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import "react-pdf/dist/Page/AnnotationLayer.css";
+import "react-pdf/dist/Page/TextLayer.css";
 import { documentApi } from "@/api/documents.js";
 import {
     parsePresentation,
     parseSpreadsheet,
     renderDocxBlob,
 } from "@/features/academy-hub/documents/helpers/preview.js";
+import PptxSlideViewer from "@/features/academy-hub/documents/components/PptxSlideViewer.jsx";
+import PreviewErrorBoundary from "@/features/academy-hub/documents/components/PreviewErrorBoundary.jsx";
 import DocumentTypeIcon from "@/components/document-icon/DocumentTypeIcon.jsx";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
 import Modal from "@/components/ui/Modal.jsx";
@@ -47,6 +53,8 @@ import { highlightMarkdownSource } from "@/features/developer-hub/projects/workb
 import { markdownToHtml } from "@/features/developer-hub/projects/workbench/helpers/markdown.js";
 import { useToast } from "@/context/ToastContext.jsx";
 import "@/features/academy-hub/documents/Documents.css";
+
+pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 // Định dạng được duyệt và mở ngay trong trang (null = chưa hỗ trợ xem trước).
 const VIEWER_BY_EXT = {
@@ -97,12 +105,34 @@ const extOf = (doc) => {
 
 const viewerOf = (ext) => VIEWER_BY_EXT[ext] || null;
 
+const readStoredSet = (key) => {
+    try {
+        const saved = typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
+        return saved ? new Set(JSON.parse(saved)) : new Set();
+    } catch {
+        return new Set();
+    }
+};
+
+const readStoredObject = (key) => {
+    try {
+        const saved = typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
+        return saved ? JSON.parse(saved) : {};
+    } catch {
+        return {};
+    }
+};
+
 const Documents = ({
-    workspaceId = "00000000-0000-0000-0000-000000000001",
+    workspaceId = null,
     onLaunchTool,
     onAskTutor,
 }) => {
     const { showToast } = useToast();
+    const storageSuffix = workspaceId || "default";
+    const notesStorageKey = `academy_hub_document_notes_stack:${storageSuffix}`;
+    const favoritesStorageKey = `academy_hub_document_favorites:${storageSuffix}`;
+    const completedStorageKey = `academy_hub_document_completed:${storageSuffix}`;
 
     // --- STATE TÀI LIỆU (GIỮ NGUYÊN) ---
     const [documents, setDocuments] = useState([]);
@@ -121,12 +151,27 @@ const Documents = ({
     const [spreadsheetSheets, setSpreadsheetSheets] = useState([]);
     const [activeSpreadsheetSheet, setActiveSpreadsheetSheet] = useState("");
     const [presentationSlides, setPresentationSlides] = useState([]);
+    const [presentationSize, setPresentationSize] = useState({
+        width: 12192000,
+        height: 6858000,
+        widthInPoints: 960,
+    });
     const [activePptxSlide, setActivePptxSlide] = useState(0);
     const [loadingOfficePreview, setLoadingOfficePreview] = useState(false);
     const [officePreviewError, setOfficePreviewError] = useState("");
 
+    // PDF (react-pdf) + trạng thái trang cho badge "Page x / y"
+    const [pdfNumPages, setPdfNumPages] = useState(0);
+    const [pdfPage, setPdfPage] = useState(1);
+    const [pdfError, setPdfError] = useState("");
+    const [docxPageCount, setDocxPageCount] = useState(0);
+    const [docxPage, setDocxPage] = useState(1);
+    const [previewNonce, setPreviewNonce] = useState(0);
+
     const [selectedIds, setSelectedIds] = useState(new Set());
-    const [favoriteIds, setFavoriteIds] = useState(new Set());
+    const [favoriteIds, setFavoriteIds] = useState(() =>
+        readStoredSet(favoritesStorageKey),
+    );
     // Xác nhận xóa bằng modal (thay cho window.confirm): { ids, title, message, bulk }
     const [deleteConfirm, setDeleteConfirm] = useState(null);
     const [isAdvancedFiltersOpen, setIsAdvancedFiltersOpen] = useState(false);
@@ -140,11 +185,15 @@ const Documents = ({
     const [isDocumentToolsOpen, setIsDocumentToolsOpen] = useState(false);
 
     // --- TÍNH NĂNG NGƯỜI HỌC & GHI CHÚ TOÀN MÀN HÌNH ---
-    const [completedDocIds, setCompletedDocIds] = useState(new Set());
+    const [completedDocIds, setCompletedDocIds] = useState(() =>
+        readStoredSet(completedStorageKey),
+    );
 
     // Modal ghi chú Fullscreen + Stack Ghi Chú
     const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
-    const [notesStack, setNotesStack] = useState({}); // { [docId]: [{ id, title, content, type, updatedAt }] }
+    const [notesStack, setNotesStack] = useState(() =>
+        readStoredObject(notesStorageKey),
+    ); // { [docId]: [{ id, title, content, type, updatedAt }] }
     const [activeNoteId, setActiveNoteId] = useState(null);
     const [noteTitleInput, setNoteTitleInput] = useState("");
     const [noteContentInput, setNoteContentInput] = useState("");
@@ -163,9 +212,16 @@ const Documents = ({
     const docxContainerRef = useRef(null);
     const modalDocxContainerRef = useRef(null);
     const documentToolsMenuRef = useRef(null);
+    const viewerScrollRef = useRef(null);
 
     // 1. Fetch danh sách tài liệu từ API
     const fetchDocuments = useCallback(async () => {
+        if (!workspaceId) {
+            setDocuments([]);
+            setSelectedDoc(null);
+            setIsLoading(false);
+            return;
+        }
         try {
             setIsLoading(true);
             const data = await documentApi.getByWorkspace(workspaceId, {
@@ -173,7 +229,10 @@ const Documents = ({
             });
             const docList = Array.isArray(data) ? data : [];
             setDocuments(docList);
-            localStorage.setItem("academy_hub_documents", JSON.stringify(docList));
+            localStorage.setItem(
+                `academy_hub_documents:${workspaceId}`,
+                JSON.stringify(docList),
+            );
 
             if (docList.length > 0) {
                 setSelectedDoc((prev) => {
@@ -194,22 +253,18 @@ const Documents = ({
         fetchDocuments();
     }, [fetchDocuments]);
 
-    // Khởi tạo stack ghi chú từ LocalStorage khi khởi động
     useEffect(() => {
-        const savedNotes = localStorage.getItem("academy_hub_document_notes_stack");
-        if (savedNotes) {
-            try {
-                setNotesStack(JSON.parse(savedNotes));
-            } catch (e) {
-                console.error("Failed to parse notes stack:", e);
-            }
-        }
-    }, []);
+        localStorage.setItem(favoritesStorageKey, JSON.stringify([...favoriteIds]));
+    }, [favoriteIds, favoritesStorageKey]);
+
+    useEffect(() => {
+        localStorage.setItem(completedStorageKey, JSON.stringify([...completedDocIds]));
+    }, [completedDocIds, completedStorageKey]);
 
     // Lưu notesStack vào LocalStorage mỗi khi có thay đổi
     const persistNotesStack = (updated) => {
         setNotesStack(updated);
-        localStorage.setItem("academy_hub_document_notes_stack", JSON.stringify(updated));
+        localStorage.setItem(notesStorageKey, JSON.stringify(updated));
     };
 
     // Khi mở Modal ghi chú hoặc đổi tài liệu
@@ -395,12 +450,24 @@ const Documents = ({
             setPreviewContent("");
         }
         setMarkdownViewMode("preview");
+    }, [selectedDoc, previewNonce]);
+
+    // Reset trạng thái phân trang mỗi khi đổi tài liệu.
+    useEffect(() => {
+        setPdfPage(1);
+        setPdfNumPages(0);
+        setPdfError("");
+        setDocxPage(1);
+        setDocxPageCount(0);
+        setActivePptxSlide(0);
+        viewerScrollRef.current?.scrollTo({ top: 0 });
     }, [selectedDoc]);
 
     useEffect(() => {
         let cancelled = false;
         let objectUrl = "";
         setPdfPreviewUrl("");
+        setPdfError("");
         if (extOf(selectedDoc) !== "pdf") {
             return () => {
                 cancelled = true;
@@ -419,29 +486,40 @@ const Documents = ({
             cancelled = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [selectedDoc, showToast]);
+    }, [selectedDoc, showToast, previewNonce]);
 
     // 3. Render file DOCX
     useEffect(() => {
-        if (!selectedDoc) return;
+        if (!selectedDoc) return undefined;
         const ext = extOf(selectedDoc);
-        if (ext === "docx" || ext === "doc") {
-            setLoadingDocx(true);
-            documentApi.getDownload(selectedDoc.id)
-                .then((blob) => {
-                    if (docxContainerRef.current) {
-                        renderDocxBlob(blob, docxContainerRef.current);
-                    }
-                    if (isNotesModalOpen && modalDocxContainerRef.current) {
-                        renderDocxBlob(blob, modalDocxContainerRef.current);
-                    }
-                })
-                .catch((err) => {
-                    console.error("DOCX error:", err);
-                })
-                .finally(() => setLoadingDocx(false));
-        }
-    }, [selectedDoc, isNotesModalOpen]);
+        if (ext !== "docx" && ext !== "doc") return undefined;
+
+        let cancelled = false;
+        setLoadingDocx(true);
+        setDocxPage(1);
+
+        documentApi.getDownload(selectedDoc.id)
+            .then(async (blob) => {
+                if (cancelled) return;
+                if (docxContainerRef.current) {
+                    const pageCount = await renderDocxBlob(blob, docxContainerRef.current);
+                    if (!cancelled) setDocxPageCount(pageCount || 1);
+                }
+                if (isNotesModalOpen && modalDocxContainerRef.current) {
+                    await renderDocxBlob(blob, modalDocxContainerRef.current);
+                }
+            })
+            .catch((err) => {
+                console.error("DOCX error:", err);
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingDocx(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedDoc, isNotesModalOpen, previewNonce]);
 
     // 4. Render Excel & PPTX
     useEffect(() => {
@@ -473,11 +551,18 @@ const Documents = ({
             documentApi
                 .getDownload(selectedDoc.id)
                 .then(parsePresentation)
-                .then(setPresentationSlides)
+                .then((presentation) => {
+                    setPresentationSlides(presentation.slides);
+                    setPresentationSize({
+                        width: presentation.width,
+                        height: presentation.height,
+                        widthInPoints: presentation.widthInPoints,
+                    });
+                })
                 .catch((err) => setOfficePreviewError(err.message))
                 .finally(() => setLoadingOfficePreview(false));
         }
-    }, [selectedDoc]);
+    }, [selectedDoc, previewNonce]);
 
     /**
      * Icon theo đúng định dạng tài liệu, dùng logo dạng app (Word xanh dương,
@@ -589,8 +674,11 @@ const Documents = ({
             showActionNotice("Đang tạo câu hỏi trắc nghiệm từ đoạn đã chọn...");
             onLaunchTool?.("exam_prep");
         } else if (actionType === "explain") {
-            showActionNotice("AI Tutor đang chuẩn bị lời giải thích cho khái niệm này.");
-            onLaunchTool?.("tutor");
+            if (onAskTutor) {
+                onAskTutor(selectedDoc, `Explain this passage:\n\n${selectedText}`);
+            } else {
+                onLaunchTool?.("tutor");
+            }
         }
         setSelectionCoord(null);
     };
@@ -598,6 +686,10 @@ const Documents = ({
     const handleFilesUpload = async (fileList) => {
         const files = Array.from(fileList || []);
         if (!files.length) return;
+        if (!workspaceId) {
+            showToast("Open a project before uploading sources.", "info");
+            return;
+        }
         try {
             setIsUploading(true);
             const responses = await Promise.all(
@@ -735,7 +827,6 @@ const Documents = ({
     // Sheet đang mở và Slide đang mở
     const activeSheet =
         spreadsheetSheets.find((s) => s.name === activeSpreadsheetSheet) || spreadsheetSheets[0];
-    const activeSlide = presentationSlides[activePptxSlide];
     const currentDocNotesList = (selectedDoc && notesStack[selectedDoc.id]) || [];
 
     // Helper render badge loại ghi chú
@@ -744,50 +835,170 @@ const Documents = ({
         return <span className={`note-type-pill ${found.color}`}>{found.label}</span>;
     };
 
-    const isOfficeViewer = ["word", "excel", "slides"].includes(currentViewer);
+    // Trang/slide đang xem (gần mép trên viewport nhất) để hiện badge "Page x / y".
+    const handleViewerScroll = () => {
+        if (currentViewer !== "word" && currentViewer !== "slides") return;
+        const scroller = viewerScrollRef.current;
+        if (!scroller) return;
+        const isSlides = currentViewer === "slides";
+        const pages = Array.from(
+            scroller.querySelectorAll(
+                isSlides
+                    ? ".slides-page[data-slide-index]"
+                    : ".docx-render-container .docx",
+            ),
+        );
+        if (!pages.length) return;
+        const anchor = scroller.getBoundingClientRect().top + (isSlides ? 60 : 90);
+        let bestIndex = 0;
+        let bestDistance = Number.POSITIVE_INFINITY;
+        pages.forEach((page, index) => {
+            const rect = page.getBoundingClientRect();
+            const distance =
+                rect.top > anchor
+                    ? rect.top - anchor
+                    : rect.bottom < anchor
+                      ? anchor - rect.bottom + (isSlides ? 600 : 1200)
+                      : 0;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestIndex = index;
+            }
+        });
+        if (isSlides) {
+            setActivePptxSlide(bestIndex);
+        } else {
+            setDocxPage(bestIndex + 1);
+        }
+    };
+
+    const viewerPageLabel =
+        currentViewer === "pdf"
+            ? pdfNumPages
+                ? `Page ${pdfPage} / ${pdfNumPages}`
+                : ""
+            : currentViewer === "word"
+              ? docxPageCount
+                  ? `Page ${docxPage} / ${docxPageCount}`
+                  : ""
+              : currentViewer === "slides"
+                ? presentationSlides.length
+                    ? `Page ${activePptxSlide + 1} / ${presentationSlides.length}`
+                    : ""
+                : "";
 
     // Hàm render khung đọc tài liệu
     const renderDocumentViewer = (isInsideModal = false) => (
-        <div
-            className={`preview-scroll-viewport ${currentViewer === "pdf" ? "pdf-mode" : ""} ${
-                isOfficeViewer ? "force-light" : ""
-            }`}
-        >
-            {/* 1. PDF */}
-            {currentViewer === "pdf" && (
-                <div className="pdf-iframe-container">
-                    <iframe
-                        src={
-                            pdfPreviewUrl
-                                ? `${pdfPreviewUrl}#zoom=page-width&scrollbar=0&navpanes=0`
-                                : undefined
-                        }
-                        title={selectedDoc.filename || selectedDoc.title}
-                        className="pdf-iframe-view"
-                    />
-                </div>
-            )}
-
-            {/* 2. DOCX */}
-            {currentViewer === "word" && (
+        <div className="doc-viewer-frame">
+            <div
+                ref={isInsideModal ? undefined : viewerScrollRef}
+                className={`preview-scroll-viewport viewer-${currentViewer || "binary"}`}
+                onScroll={handleViewerScroll}
+            >
                 <div
-                    className="docx-outer-wrapper"
-                    style={{
-                        transform: `scale(${zoomLevel / 100})`,
-                        transformOrigin: "top center",
-                    }}
+                    className={`doc-viewer-stage ${
+                        currentViewer === "pdf"
+                            ? "stage-pdf"
+                            : currentViewer === "excel"
+                              ? "stage-excel"
+                              : currentViewer === "markdown" || currentViewer === "text"
+                                ? "stage-flush"
+                                : "stage-office"
+                    }`}
                 >
-                    {loadingDocx && (
-                        <div className="docs-loading-placeholder">
-                            <Loader2 size={24} className="spin-animate" />
-                            <span>Opening Word document...</span>
+                    {/* 1. PDF — render từng trang bằng pdf.js trên nền xám */}
+                    {currentViewer === "pdf" && (
+                        <div className="pdf-viewer-shell">
+                            {pdfError ? (
+                                <div className="office-preview-empty">
+                                    {getDocIcon("pdf", 40)}
+                                    <strong>PDF preview unavailable</strong>
+                                    <span>{pdfError}</span>
+                                </div>
+                            ) : pdfPreviewUrl ? (
+                                <PreviewErrorBoundary
+                                    key={pdfPreviewUrl}
+                                    fallback={
+                                        <div className="office-preview-empty">
+                                            {getDocIcon("pdf", 40)}
+                                            <strong>PDF preview unavailable</strong>
+                                            <span>This PDF could not be rendered.</span>
+                                        </div>
+                                    }
+                                >
+                                    <PdfDocument
+                                        file={pdfPreviewUrl}
+                                        className="pdf-document"
+                                        suspense={false}
+                                        error={
+                                            <div className="office-preview-empty">
+                                                {getDocIcon("pdf", 40)}
+                                                <strong>PDF preview unavailable</strong>
+                                                <span>This PDF could not be rendered.</span>
+                                            </div>
+                                        }
+                                        onLoadSuccess={({ numPages }) => {
+                                            setPdfNumPages(numPages);
+                                            setPdfPage((prev) =>
+                                                Math.min(Math.max(1, prev), numPages),
+                                            );
+                                        }}
+                                        onLoadError={(error) => {
+                                            setPdfError(
+                                                error?.message ||
+                                                    "Unable to render this PDF.",
+                                            );
+                                        }}
+                                        loading={
+                                            <div className="docs-loading-placeholder">
+                                                <Loader2
+                                                    size={24}
+                                                    className="spin-animate"
+                                                />
+                                                <span>Opening PDF...</span>
+                                            </div>
+                                        }
+                                    >
+                                        <PdfPage
+                                            pageNumber={pdfPage}
+                                            scale={(zoomLevel / 100) * 1.25}
+                                            className="pdf-page"
+                                            loading=""
+                                            renderAnnotationLayer={false}
+                                        />
+                                    </PdfDocument>
+                                </PreviewErrorBoundary>
+                            ) : (
+                                <div className="docs-loading-placeholder">
+                                    <Loader2 size={24} className="spin-animate" />
+                                    <span>Opening PDF...</span>
+                                </div>
+                            )}
                         </div>
                     )}
+
+            {/* 2. DOCX — trang giấy trắng đặt trên nền viewer */}
+            {currentViewer === "word" && (
+                <div className="docx-surface">
                     <div
-                        ref={isInsideModal ? modalDocxContainerRef : docxContainerRef}
-                        className="docx-render-container"
-                        style={{ display: loadingDocx ? "none" : "block" }}
-                    />
+                        className="docx-outer-wrapper"
+                        style={{
+                            transform: `scale(${zoomLevel / 100})`,
+                            transformOrigin: "top center",
+                        }}
+                    >
+                        {loadingDocx && (
+                            <div className="docs-loading-placeholder">
+                                <Loader2 size={24} className="spin-animate" />
+                                <span>Opening Word document...</span>
+                            </div>
+                        )}
+                        <div
+                            ref={isInsideModal ? modalDocxContainerRef : docxContainerRef}
+                            className="docx-render-container"
+                            style={{ display: loadingDocx ? "none" : "block" }}
+                        />
+                    </div>
                 </div>
             )}
 
@@ -849,7 +1060,7 @@ const Documents = ({
 
             {/* 4. EXCEL */}
             {currentViewer === "excel" && (
-                <div className="office-preview-shell">
+                <div className="office-preview-shell force-light">
                     {loadingOfficePreview ? (
                         <div className="docs-loading-placeholder">
                             <Loader2 size={24} className="spin-animate" />
@@ -930,9 +1141,9 @@ const Documents = ({
                 </div>
             )}
 
-            {/* 5. PPTX — trích xuất text từng slide trong file OOXML */}
+            {/* 5. PPTX — dựng lại đúng layout slide (nền, ảnh, chữ, bảng) */}
             {currentViewer === "slides" && !isLegacyPpt && (
-                <div className="office-preview-shell">
+                <div className="office-preview-shell slides-shell">
                     {loadingOfficePreview ? (
                         <div className="docs-loading-placeholder">
                             <Loader2 size={24} className="spin-animate" />
@@ -944,66 +1155,11 @@ const Documents = ({
                             <strong>Presentation preview unavailable</strong>
                             <span>{officePreviewError}</span>
                         </div>
-                    ) : activeSlide ? (
-                        <div className="pptx-preview">
-                            <div className="office-preview-heading">
-                                <div>
-                                    <span className="office-preview-kicker">
-                                        <Presentation size={13} /> Presentation preview
-                                    </span>
-                                    <strong>
-                                        Slide {activeSlide.number} of {presentationSlides.length}
-                                    </strong>
-                                </div>
-                                <div className="pptx-slide-controls">
-                                    <button
-                                        type="button"
-                                        disabled={activePptxSlide === 0}
-                                        onClick={() => setActivePptxSlide((prev) => prev - 1)}
-                                        title="Previous slide"
-                                    >
-                                        <ChevronLeft size={15} />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={activePptxSlide === presentationSlides.length - 1}
-                                        onClick={() => setActivePptxSlide((prev) => prev + 1)}
-                                        title="Next slide"
-                                    >
-                                        <ChevronRight size={15} />
-                                    </button>
-                                </div>
-                            </div>
-                            <div className="pptx-slide-stage">
-                                <div className="pptx-slide-card">
-                                    {activeSlide.text.length ? (
-                                        activeSlide.text.map((text, index) =>
-                                            index === 0 ? (
-                                                <h3 key={`slide-title-${index}`}>{text}</h3>
-                                            ) : (
-                                                <p key={`slide-text-${index}`}>{text}</p>
-                                            ),
-                                        )
-                                    ) : (
-                                        <span>
-                                            This slide has no extractable text. Download the file to
-                                            view graphics.
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="pptx-slide-dots">
-                                {presentationSlides.map((slide, index) => (
-                                    <button
-                                        key={slide.number}
-                                        type="button"
-                                        className={index === activePptxSlide ? "active" : ""}
-                                        onClick={() => setActivePptxSlide(index)}
-                                        aria-label={`Go to slide ${slide.number}`}
-                                    />
-                                ))}
-                            </div>
-                        </div>
+                    ) : presentationSlides.length ? (
+                        <PptxSlideViewer
+                            slides={presentationSlides}
+                            size={presentationSize}
+                        />
                     ) : (
                         <div className="office-preview-empty">
                             {getDocIcon("pptx", 40)}
@@ -1041,6 +1197,38 @@ const Documents = ({
                     </div>
                 </div>
             ) : null}
+                </div>
+            </div>
+
+            {viewerPageLabel && (
+                <div className="viewer-page-badge">{viewerPageLabel}</div>
+            )}
+
+            {currentViewer === "pdf" && pdfNumPages > 1 && (
+                <div className="viewer-nav-floating">
+                    <button
+                        type="button"
+                        disabled={pdfPage <= 1}
+                        onClick={() => setPdfPage((prev) => Math.max(1, prev - 1))}
+                        title="Previous page"
+                    >
+                        <ChevronLeft size={14} />
+                    </button>
+                    <span>
+                        {pdfPage} / {pdfNumPages}
+                    </span>
+                    <button
+                        type="button"
+                        disabled={pdfPage >= pdfNumPages}
+                        onClick={() =>
+                            setPdfPage((prev) => Math.min(pdfNumPages, prev + 1))
+                        }
+                        title="Next page"
+                    >
+                        <ChevronRight size={14} />
+                    </button>
+                </div>
+            )}
         </div>
     );
 
@@ -1401,6 +1589,15 @@ const Documents = ({
                                     >
                                         <Sparkles size={13} />
                                         <span>Ask Tutor</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="btn-toolbar-glyph"
+                                        onClick={() => setPreviewNonce((prev) => prev + 1)}
+                                        title="Reload preview"
+                                    >
+                                        <RefreshCw size={14} />
                                     </button>
 
                                     <button

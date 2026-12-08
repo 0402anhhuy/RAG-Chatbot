@@ -843,13 +843,13 @@
 }
 
 .docx-render-container .docx {
-    background-color: var(--surface-card) !important;
+    background-color: #ffffff !important;
+    color: #1f2328;
     width: 100% !important;
-    max-width: 100% !important;
-    box-shadow: none !important;
-    margin: 0 0 24px !important;
-    border-radius: 0;
-    padding: 24px !important;
+    max-width: 816px !important;
+    box-shadow: var(--viewer-page-shadow);
+    margin: 0 !important;
+    border-radius: 2px;
     box-sizing: border-box;
 }
 
@@ -1563,7 +1563,7 @@
 /* Word / Excel / PPTX: chỉ vùng nội dung tài liệu dùng nền trắng, không phụ
    thuộc theme app; toolbar phía trên vẫn theo theme đang cấu hình.
    Ghi đè token trong phạm vi viewport để mọi thành phần Office dùng màu sáng. */
-.preview-scroll-viewport.force-light {
+.force-light {
     color-scheme: light;
     --bg-page: #f5f7fa;
     --surface-card: #ffffff;
@@ -1585,7 +1585,7 @@
 
 /* docx-preview không tự set màu chữ cho run không khai báo color ⇒ kế thừa
    màu chữ của theme app (sáng trên nền tối) và bị "mất chữ" trên trang trắng. */
-.preview-scroll-viewport.force-light .docx-render-container .docx {
+.force-light .docx-render-container .docx {
     background-color: #ffffff !important;
     color: #1f2328;
 }
@@ -2654,4 +2654,296 @@
     .preview-top-toolbar {
         flex-wrap: wrap;
     }
+}
+
+/* ======================================================== */
+/* DOCUMENT VIEWER — Word / Excel / PowerPoint / PDF        */
+/* Stage background: gray (light), blue-black (dark), white (blush) */
+/* ======================================================== */
+
+.preview-scroll-viewport {
+    position: relative;
+    align-items: stretch;
+    background-color: var(--viewer-stage);
+}
+
+.doc-viewer-frame {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+    background-color: var(--viewer-stage);
+}
+
+.doc-viewer-stage {
+    width: 100%;
+    min-height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.doc-viewer-stage.stage-pdf {
+    padding: 22px 22px 66px;
+}
+
+.doc-viewer-stage.stage-office {
+    padding: 24px 22px 62px;
+    min-height: 100%;
+    align-items: stretch;
+}
+
+/* Excel fills the whole preview section: no desk background / padding. */
+.doc-viewer-stage.stage-excel {
+    padding: 0;
+    height: 100%;
+    min-height: 100%;
+    align-items: stretch;
+    background-color: transparent;
+}
+
+.doc-viewer-stage.stage-excel .office-preview-shell {
+    height: 100%;
+    min-height: 100%;
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.doc-viewer-stage.stage-excel .spreadsheet-preview {
+    flex: 1;
+    min-height: 0;
+}
+
+.doc-viewer-stage.stage-excel .spreadsheet-table-viewport {
+    min-height: 0;
+}
+
+.doc-viewer-stage.stage-flush {
+    padding: 0;
+    align-items: stretch;
+}
+
+.viewer-page-badge {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    z-index: 6;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background-color: rgba(17, 24, 39, 0.82);
+    color: #f8fafc;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.viewer-nav-floating {
+    position: absolute;
+    left: 50%;
+    bottom: 13px;
+    transform: translateX(-50%);
+    z-index: 6;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background-color: rgba(17, 24, 39, 0.82);
+    color: #f8fafc;
+    font-size: 0.68rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+
+.viewer-nav-floating button {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.viewer-nav-floating button:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.viewer-nav-floating button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.viewer-nav-floating span {
+    min-width: 52px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* --- PDF --- */
+.pdf-viewer-shell {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.pdf-document {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.pdf-page {
+    background-color: #ffffff;
+    box-shadow: var(--viewer-page-shadow);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.pdf-page canvas {
+    display: block;
+    border-radius: 2px;
+}
+
+/* --- Word --- */
+.docx-surface {
+    width: 100%;
+    max-width: 880px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+}
+
+.docx-render-container .docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+}
+
+.docx-render-container table td,
+.docx-render-container table th {
+    border-color: #d5dbe3;
+}
+
+/* --- PowerPoint --- */
+.slides-shell {
+    width: 100%;
+    max-width: 1080px;
+    min-height: 100%;
+    height: auto;
+    margin: 0 auto;
+    background-color: transparent;
+}
+
+/* Toàn bộ slide xếp dọc như các trang Word để cuộn liên tục. */
+.slides-viewer {
+    width: 100%;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 22px;
+}
+
+.slides-page {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.slides-page-number {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.pptx-slide-canvas {
+    position: relative;
+    width: 100%;
+    max-width: 980px;
+    overflow: hidden;
+    background-color: #ffffff;
+    border: 1px solid var(--viewer-page-border);
+    border-radius: 3px;
+    box-shadow: var(--viewer-page-shadow);
+    container-type: inline-size;
+    font-family: var(--font-sans);
+}
+
+.pptx-slide-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.pptx-el {
+    position: absolute;
+    box-sizing: border-box;
+}
+
+.pptx-image {
+    object-fit: contain;
+}
+
+.pptx-text {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0.6cqw 1.1cqw;
+    line-height: 1.14;
+}
+
+.pptx-text p {
+    margin: 0;
+}
+
+.pptx-text p + p {
+    margin-top: 0.4cqw;
+}
+
+.pptx-bullet {
+    white-space: pre-wrap;
+}
+
+.pptx-table-wrap {
+    overflow: hidden;
+}
+
+.pptx-table {
+    width: 100%;
+    height: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.pptx-table td {
+    padding: 0.4cqw 0.55cqw;
+    border: 1px solid rgba(15, 23, 42, 0.22);
+    color: #1f2328;
+    font-size: 1.55cqw;
+    line-height: 1.2;
+    vertical-align: top;
+    overflow: hidden;
+}
+
+.modal-half-left-viewer .doc-viewer-frame {
+    flex: 1;
+    min-height: 0;
 }

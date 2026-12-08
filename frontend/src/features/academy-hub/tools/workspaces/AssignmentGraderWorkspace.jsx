@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { ArrowLeft, CheckSquare, Clock, Loader2, Play, Upload } from "lucide-react";
 import { academyToolApi } from "@/api";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
@@ -9,11 +9,11 @@ import { getSessionUser } from "@/lib/session";
 
 
 /**
- * Chấm bài theo rubric. BE chưa có rubric engine nên lượt chạy được xếp hàng
- * (status = queued) và lưu lại bài nộp cùng rubric nguồn — UI nói đúng trạng
- * thái thay vì hiện điểm giả.
+ * Cháº¥m bÃ i theo rubric. BE chÆ°a cÃ³ rubric engine nÃªn lÆ°á»£t cháº¡y Ä‘Æ°á»£c xáº¿p hÃ ng
+ * (status = queued) vÃ  lÆ°u láº¡i bÃ i ná»™p cÃ¹ng rubric nguá»“n â€” UI nÃ³i Ä‘Ãºng tráº¡ng
+ * thÃ¡i thay vÃ¬ hiá»‡n Ä‘iá»ƒm giáº£.
  */
-export const AssignmentGraderWorkspace = ({ onBackToHub }) => {
+export const AssignmentGraderWorkspace = ({ workspaceId = null, onBackToHub }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
@@ -26,12 +26,12 @@ export const AssignmentGraderWorkspace = ({ onBackToHub }) => {
     const { loading: loadingContext } = useAsyncData(
         () =>
             Promise.all([
-                academyToolApi.context(sessionUser.id, "grader"),
-                academyToolApi.latest(sessionUser.id, "grader").catch(() => null),
+                academyToolApi.context(sessionUser.id, "grader", workspaceId),
+                academyToolApi.latest(sessionUser.id, "grader", workspaceId).catch(() => null),
             ]),
-        [sessionUser?.id],
+        [sessionUser?.id, workspaceId],
         {
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             onSuccess: ([context, latest]) => {
                 setSources(context?.sources || []);
                 setSelectedDocId((prev) => prev || context?.sources?.[0]?.id || "");
@@ -48,7 +48,7 @@ export const AssignmentGraderWorkspace = ({ onBackToHub }) => {
         }
         try {
             setRunning(true);
-            const response = await academyToolApi.run(sessionUser.id, "grader", {
+            const response = await academyToolApi.run(sessionUser.id, "grader", workspaceId, {
                 documentIds: selectedDocId ? [selectedDocId] : [],
                 prompt: submissionName.trim() || undefined,
             });
@@ -76,7 +76,7 @@ export const AssignmentGraderWorkspace = ({ onBackToHub }) => {
             </header>
 
             <div className="workspace-double-pane">
-                {/* Bài nộp + rubric nguồn */}
+                {/* BÃ i ná»™p + rubric nguá»“n */}
                 <div className="workspace-canvas-panel">
                     <div className="submission-toolbar">
                         <strong>Submission to grade</strong>
@@ -130,13 +130,13 @@ export const AssignmentGraderWorkspace = ({ onBackToHub }) => {
                         </div>
 
                         <p className="ws-inline-note">
-                            <Upload size={12} /> File upload for submissions is not connected yet —
+                            <Upload size={12} /> File upload for submissions is not connected yet â€”
                             the run stores the reference and the rubric source you pick.
                         </p>
                     </div>
                 </div>
 
-                {/* Trạng thái chấm */}
+                {/* Tráº¡ng thÃ¡i cháº¥m */}
                 <div className="workspace-rubric-card">
                     <div className="rubric-summary-score">
                         <div className="score-ring ws-score-ring-pending">
@@ -168,7 +168,7 @@ export const AssignmentGraderWorkspace = ({ onBackToHub }) => {
                                 <div>
                                     <strong>{selectedSource.name}</strong>
                                     <small>
-                                        {selectedSource.chunkCount} chunks ·{" "}
+                                        {selectedSource.chunkCount} chunks Â·{" "}
                                         {selectedSource.ready ? "indexed" : "indexing"}
                                     </small>
                                 </div>
@@ -184,3 +184,4 @@ export const AssignmentGraderWorkspace = ({ onBackToHub }) => {
         </div>
     );
 };
+

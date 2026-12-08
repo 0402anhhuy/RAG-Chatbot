@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyEvent, normalizeMessage, stopAllRunning, runStatusOf } from "./chatParts.js";
-import { startMockStream } from "./mockAgentStream.js";
+import { startAgentStream } from "./realAgentStream.js";
 
 const VIEW_KEY = "wb.agentChat.view";
 const VIEWS = ["stream", "graph"];
@@ -33,17 +33,17 @@ const makeId = (prefix) =>
  *
  * @param {object}   opts
  * @param {string}   opts.sessionId   conversation id (null = chưa có)
- * @param {Array}    opts.initialMessages  tin nhắn cũ từ BE (content phẳng)
+ * @param {string}   opts.projectId   project chứa conversation
+ * @param {Array}    opts.initialMessages  tin nhắn cũ từ BE
  * @param {boolean}  opts.supportsReasoning  model có trả reasoning hay không
- * @param {string}   opts.scenario   kịch bản mock (default | error | big)
- * @param {boolean}  opts.mock       true = dùng mock thay cho mạng
+ * @param {Function} opts.onRunDone   gọi sau khi backend kết thúc lượt chạy
  */
 export const useAgentChat = ({
     sessionId = null,
+    projectId = null,
     initialMessages = [],
     supportsReasoning = true,
-    scenario = "default",
-    mock = true,
+    onRunDone = null,
 } = {}) => {
     const [messages, setMessages] = useState(() => initialMessages.map(normalizeMessage));
     const [run, setRun] = useState({ id: null, status: "idle" });
@@ -51,6 +51,7 @@ export const useAgentChat = ({
 
     const abortRef = useRef(null);
     const runIdRef = useRef(null);
+    const runSessionRef = useRef(null);
 
     const setView = useCallback((next) => {
         setViewState((prev) => {
@@ -60,11 +61,17 @@ export const useAgentChat = ({
         });
     }, []);
 
-    // Đổi conversation → nạp lại tin nhắn cũ, huỷ stream đang chạy
+    // Đổi conversation → nạp lại tin nhắn cũ, huỷ stream đang chạy.
+    // Ngoại lệ: conversation vừa được tạo trong chính lượt gửi hiện tại —
+    // effect chạy sau khi send() đã thêm message, không được xoá lượt đang chạy.
     useEffect(() => {
+        if (runIdRef.current && runSessionRef.current === sessionId) {
+            return;
+        }
         abortRef.current?.();
         abortRef.current = null;
         runIdRef.current = null;
+        runSessionRef.current = null;
         setMessages(initialMessages.map(normalizeMessage));
         setRun({ id: null, status: "idle" });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -87,7 +94,7 @@ export const useAgentChat = ({
     }, []);
 
     const send = useCallback(
-        async (content) => {
+        async (content, options = {}) => {
             const text = String(content || "").trim();
             if (!text) return null;
 
@@ -140,28 +147,39 @@ export const useAgentChat = ({
                 });
             };
 
-            if (!mock) {
-                // Khi BE có SSE: thay bằng startSseStream(sessionId, text, ...)
+            // Conversation vừa được tạo trong cùng lượt gửi có thể chưa kịp
+            // re-render vào hook, nên handler truyền sessionId đã tạo qua options.
+            const effectiveSessionId = options.sessionId || sessionId;
+            if (!effectiveSessionId || !projectId) {
                 pushEvent({
                     type: "error",
-                    message: "Streaming API chưa sẵn sàng. Đang dùng mock.",
+                    message: "Open a conversation before sending a message.",
                 });
                 return runId;
             }
+            runSessionRef.current = effectiveSessionId;
 
-            abortRef.current = startMockStream({
-                scenario,
-                supportsReasoning,
+            abortRef.current = startAgentStream({
+                path: `/projects/${projectId}/workbench/agent/stream?conversationId=${encodeURIComponent(effectiveSessionId)}`,
+                body: {
+                    query: text,
+                    skillIds: options.skillIds || [],
+                    skillMode: options.skillMode || "Auto",
+                    provider: options.provider || null,
+                    model: options.model || null,
+                    includeThinking: supportsReasoning,
+                },
                 onEvent: pushEvent,
                 onError: (err) =>
                     pushEvent({ type: "error", message: err?.message || "Stream error" }),
                 onDone: () => {
                     abortRef.current = null;
+                    onRunDone?.();
                 },
             });
             return runId;
         },
-        [mock, scenario, stop, supportsReasoning],
+        [projectId, sessionId, stop, supportsReasoning, onRunDone],
     );
 
     // Unmount: huỷ stream, không setState sau khi đã gỡ

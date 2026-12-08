@@ -10,6 +10,8 @@ public interface StudyNoteRepository extends JpaRepository<StudyNote, UUID> {
 
     List<StudyNote> findByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
 
+    List<StudyNote> findBySessionId(UUID sessionId);
+
     long countByWorkspaceId(UUID workspaceId);
 
     /**

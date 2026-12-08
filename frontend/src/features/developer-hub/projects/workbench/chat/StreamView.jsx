@@ -7,7 +7,7 @@ const BOTTOM_THRESHOLD = 64;
  * Stream View: text (markdown), thinking và tool block xen kẽ đúng thứ tự.
  * Tự cuộn xuống khi có nội dung mới, nhưng DỪNG nếu người dùng đã cuộn lên.
  */
-const StreamView = ({ messages, emptyState = null }) => {
+const StreamView = ({ messages, emptyState = null, modelLabel = "" }) => {
     const scrollRef = useRef(null);
     const stickToBottom = useRef(true);
     const hasContent = messages.length > 0;
@@ -38,7 +38,7 @@ const StreamView = ({ messages, emptyState = null }) => {
                         </div>
                     </div>
                 ) : (
-                    <AssistantMessage key={message.id} message={message} />
+                    <AssistantMessage key={message.id} message={message} modelLabel={modelLabel} />
                 ),
             )}
         </div>

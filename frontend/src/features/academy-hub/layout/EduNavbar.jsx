@@ -9,21 +9,22 @@ const EduNavbar = ({
     onUploadClick,
     hideControls = false,
     workspaceId,
+    projectName = null,
+    onBackToProjects,
     onHubClick,
 }) => {
     const userId = getSessionUserId();
 
-    // Số liệu navbar lấy từ cùng nguồn với tab Home: streak = ngày học liên tiếp
-    // tính từ hoạt động thật, syllabus = tài liệu đã vector hoá trong workspace.
+    // Số liệu navbar lấy từ cùng nguồn với tab Overview của project hiện tại.
     const { data: metrics, loading } = useAsyncData(
         () =>
             academyHomeApi.get({
                 ownerId: userId,
-                workspaceId: workspaceId || undefined,
+                workspaceId,
                 range: "all",
             }),
         [userId, workspaceId, hideControls],
-        { enabled: Boolean(userId) && !hideControls },
+        { enabled: Boolean(userId && workspaceId) && !hideControls },
     );
 
     const streakDays = metrics?.streak?.days ?? 0;
@@ -32,16 +33,23 @@ const EduNavbar = ({
     const processing = metrics?.syllabus?.processing ?? 0;
     const isLoading = loading && !metrics;
 
+    const breadcrumbItems = [
+        ...(onHubClick
+            ? [{ label: "Academy Hub", onClick: onHubClick }]
+            : [{ label: "Academy Hub" }]),
+        ...(projectName
+            ? [
+                  {
+                      label: projectName,
+                      onClick: onBackToProjects,
+                  },
+              ]
+            : []),
+        { label: activeTabName },
+    ];
+
     return (
-        <TopBar
-            accent="edu"
-            breadcrumbItems={[
-                ...(onHubClick
-                    ? [{ label: "Academy Hub", onClick: onHubClick }]
-                    : [{ label: "Academy Hub" }]),
-                { label: activeTabName },
-            ]}
-        >
+        <TopBar accent="edu" breadcrumbItems={breadcrumbItems}>
             {!hideControls && (
                 <>
                     <span
@@ -77,15 +85,19 @@ const EduNavbar = ({
                             <Loader2 size={12} className="ui-spin-inline" />
                         ) : (
                             <span>
-                                {indexed} Syllabus Vectorized
+                                {indexed} Sources Vectorized
                                 {processing > 0 ? ` (${processing} indexing)` : ""}
                             </span>
                         )}
                     </span>
 
-                    <button type="button" className="ui-navbar-cta accent-edu-cta" onClick={onUploadClick}>
+                    <button
+                        type="button"
+                        className="ui-navbar-cta accent-edu-cta"
+                        onClick={onUploadClick}
+                    >
                         <UploadCloud size={14} />
-                        <span>Upload Courseware</span>
+                        <span>{projectName ? "Upload Source" : "Upload Courseware"}</span>
                     </button>
                 </>
             )}

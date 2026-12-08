@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { ArrowLeft, Loader2, Sparkles } from "lucide-react";
 import { academyToolApi } from "@/api";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
@@ -10,10 +10,10 @@ import { getSessionUser } from "@/lib/session";
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
 
 /**
- * Sinh đề luyện thi từ câu hỏi có thật trong tài liệu. Đề được lưu vào bảng
- * quizzes nên làm được ngay ở tab Quizzes — không phải bản xem trước giả.
+ * Sinh Ä‘á» luyá»‡n thi tá»« cÃ¢u há»i cÃ³ tháº­t trong tÃ i liá»‡u. Äá» Ä‘Æ°á»£c lÆ°u vÃ o báº£ng
+ * quizzes nÃªn lÃ m Ä‘Æ°á»£c ngay á»Ÿ tab Quizzes â€” khÃ´ng pháº£i báº£n xem trÆ°á»›c giáº£.
  */
-export const ExamPrepWorkspace = ({ onBackToHub }) => {
+export const ExamPrepWorkspace = ({ workspaceId = null, onBackToHub }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
@@ -26,10 +26,10 @@ export const ExamPrepWorkspace = ({ onBackToHub }) => {
     const [result, setResult] = useState(null);
 
     const { loading: loadingContext } = useAsyncData(
-        () => academyToolApi.context(sessionUser.id, "exam_prep"),
-        [sessionUser?.id],
+        () => academyToolApi.context(sessionUser.id, "exam_prep", workspaceId),
+        [sessionUser?.id, workspaceId],
         {
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             onSuccess: (context) => {
                 setSources(context?.sources || []);
                 setSelectedDocId((prev) => prev || context?.sources?.[0]?.id || "");
@@ -46,7 +46,7 @@ export const ExamPrepWorkspace = ({ onBackToHub }) => {
         try {
             setRunning(true);
             setResult(null);
-            const response = await academyToolApi.run(sessionUser.id, "exam_prep", {
+            const response = await academyToolApi.run(sessionUser.id, "exam_prep", workspaceId, {
                 documentIds: selectedDocId ? [selectedDocId] : [],
                 topic: topic.trim() || undefined,
                 difficulty: difficulty.toLowerCase(),
@@ -81,7 +81,7 @@ export const ExamPrepWorkspace = ({ onBackToHub }) => {
             </header>
 
             <div className="workspace-double-pane">
-                {/* Cấu hình */}
+                {/* Cáº¥u hÃ¬nh */}
                 <div className="workspace-config-sidebar">
                     <h3>Quiz Generation Settings</h3>
 
@@ -93,7 +93,7 @@ export const ExamPrepWorkspace = ({ onBackToHub }) => {
                             </span>
                         ) : sources.length === 0 ? (
                             <span className="ws-inline-note">
-                                No documents yet — upload material in Documents first.
+                                No documents yet â€” upload material in Documents first.
                             </span>
                         ) : (
                             <CustomSelector
@@ -163,12 +163,12 @@ export const ExamPrepWorkspace = ({ onBackToHub }) => {
 
                     {selectedSource && (
                         <p className="ws-inline-note">
-                            Source: {selectedSource.name} · {selectedSource.chunkCount} chunks
+                            Source: {selectedSource.name} Â· {selectedSource.chunkCount} chunks
                         </p>
                     )}
                 </div>
 
-                {/* Kết quả */}
+                {/* Káº¿t quáº£ */}
                 <div className="workspace-preview-canvas">
                     <div className="quiz-preview-header">
                         <h4>{result?.quizTitle || "Generated practice assessment"}</h4>
@@ -189,7 +189,7 @@ export const ExamPrepWorkspace = ({ onBackToHub }) => {
                             <p>{result.summary}</p>
                             {result.quizTitle && (
                                 <p className="ws-inline-note">
-                                    Saved to Quizzes as “{result.quizTitle}” with{" "}
+                                    Saved to Quizzes as â€œ{result.quizTitle}â€ with{" "}
                                     {result.suggestedQuestionCount} question(s).
                                 </p>
                             )}
@@ -200,3 +200,4 @@ export const ExamPrepWorkspace = ({ onBackToHub }) => {
         </div>
     );
 };
+

@@ -432,6 +432,29 @@ class UploadSettings(BaseModel):
         return value
 
 
+class SkillsSettings(BaseModel):
+    """Filesystem folder that holds ``<skill>/SKILL.md`` packages."""
+
+    root: str = "../skills"
+    max_file_chars: int = 60000
+    auto_max_skills: int = 2
+    history_max_messages: int = 16
+
+    @field_validator("root")
+    @classmethod
+    def validate_root(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("skills.root cannot be empty")
+        return value
+
+    @field_validator("max_file_chars", "auto_max_skills", "history_max_messages")
+    @classmethod
+    def validate_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("skills limits must be positive")
+        return value
+
+
 class BackendSettings(BaseModel):
     """Spring backend that owns the RAG catalog, chunks, and ingest-job state.
 
@@ -485,6 +508,7 @@ class Settings(BaseSettings):
     reranker: RerankerSettings = RerankerSettings()
     ingest: IngestSettings = IngestSettings()
     upload: UploadSettings = UploadSettings()
+    skills: SkillsSettings = SkillsSettings()
     backend: BackendSettings = BackendSettings()
 
     @model_validator(mode="after")

@@ -189,25 +189,16 @@ public class CourseServiceImpl implements CourseService {
      * có workspace nào thì tạo mới ngay, để lần đăng ký khóa đầu tiên vẫn chạy.
      */
     private Workspace resolveWorkspace(UUID ownerId, UUID workspaceId) {
-        if (workspaceId != null) {
-            return workspaceRepository.findById(workspaceId)
-                    .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
+        if (workspaceId == null) {
+            throw new IllegalArgumentException("workspaceId is required");
         }
-        if (ownerId == null) {
-            throw new IllegalArgumentException("ownerId is required");
+        Workspace workspace = workspaceRepository.findById(workspaceId)
+                .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
+        if (ownerId != null
+                && (workspace.getOwner() == null || !ownerId.equals(workspace.getOwner().getId()))) {
+            throw new ServiceEntityNotFoundException("Workspace not found: " + workspaceId);
         }
-        List<Workspace> owned = workspaceRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId);
-        if (!owned.isEmpty()) {
-            return owned.get(0);
-        }
-
-        User owner = userRepository.findById(ownerId)
-                .orElseThrow(() -> new ServiceEntityNotFoundException("User not found: " + ownerId));
-        Workspace workspace = new Workspace();
-        workspace.setName("Academy");
-        workspace.setDescription("Study workspace for the Academy Hub");
-        workspace.setOwner(owner);
-        return workspaceRepository.save(workspace);
+        return workspace;
     }
 
     private Course findCourse(UUID courseId) {

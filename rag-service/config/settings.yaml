@@ -120,6 +120,12 @@ reranker:
   timeout_seconds: 20
   fallback_provider: simple
 
+skills:
+  root: ../skills
+  max_file_chars: 60000
+  auto_max_skills: 2
+  history_max_messages: 16
+
 ingest:
   worker_timeout_seconds: 300
   max_attempts: 3

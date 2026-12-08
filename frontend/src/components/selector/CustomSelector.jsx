@@ -20,6 +20,7 @@ const CustomSelector = ({
     className = "",
     renderPrefix,
     portal = false,
+    onOpen,
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [menuPos, setMenuPos] = useState(null);
@@ -40,11 +41,19 @@ const CustomSelector = ({
         );
         const spaceBelow = window.innerHeight - rect.bottom;
         const flip = spaceBelow < menuHeight + 12 && rect.top > menuHeight + 12;
+        // Căn trái menu bằng đúng mép trái trigger (như khung phía trên) và
+        // không rộng hơn trigger; chỉ dịch khi thật sự tràn mép phải màn hình.
+        const menuWidth = Math.max(rect.width, 160);
+        const left = Math.max(
+            8,
+            Math.min(rect.left, window.innerWidth - menuWidth - 8),
+        );
         setOpenUp(flip);
         setMenuPos({
-            left: Math.max(8, Math.min(rect.left, window.innerWidth - 340)),
+            left,
             top: flip ? Math.max(8, rect.top - menuHeight - MENU_GAP) : rect.bottom + MENU_GAP,
-            minWidth: Math.max(rect.width, 160),
+            minWidth: menuWidth,
+            maxWidth: Math.max(120, Math.min(320, window.innerWidth - left - 8)),
         });
     }, [options.length]);
 
@@ -132,7 +141,10 @@ const CustomSelector = ({
                 ref={triggerRef}
                 type="button"
                 className={`custom-select-trigger ${isOpen ? "open" : ""}`}
-                onClick={() => setIsOpen((prev) => !prev)}
+                onClick={() => {
+                    if (!isOpen) onOpen?.();
+                    setIsOpen(!isOpen);
+                }}
             >
                 {/* Prefix hiển thị (chấm màu hoặc icon tùy chọn) */}
                 {renderPrefix ? (

@@ -139,7 +139,7 @@ public class AcademyHomeServiceImpl implements AcademyHomeService {
                 vectorizationOf(documents),
                 kpisOf(workspace, courses, submitted, normalizedRange, learnerId),
                 courses.stream().limit(MAX_COURSES).map(course -> toProgress(course, documents)).toList(),
-                recommendationsOf(learnerId, courses, submitted, documents),
+                recommendationsOf(learnerId, workspace.getId(), courses, submitted, documents),
                 Instant.now());
     }
 
@@ -203,7 +203,8 @@ public class AcademyHomeServiceImpl implements AcademyHomeService {
         }
         events.addAll(chatMessageRepository.findUserMessageTimestamps(workspaceId, MessageRole.USER));
         events.addAll(noteRepository.findCreatedAtByWorkspaceId(workspaceId));
-        for (AcademyToolRun run : toolRunRepository.findByUserIdOrderByCreatedAtDesc(learnerId)) {
+        for (AcademyToolRun run : toolRunRepository
+                .findByUserIdAndWorkspaceIdOrderByCreatedAtDesc(learnerId, workspaceId)) {
             events.add(run.getCreatedAt());
         }
 
@@ -370,6 +371,7 @@ public class AcademyHomeServiceImpl implements AcademyHomeService {
      */
     private List<Recommendation> recommendationsOf(
             UUID learnerId,
+            UUID workspaceId,
             List<Course> courses,
             List<QuizAttempt> submitted,
             List<Document> documents) {
@@ -414,8 +416,9 @@ public class AcademyHomeServiceImpl implements AcademyHomeService {
         if (learnerId != null) {
             // 2. Đề đã sinh nhưng chưa làm xong.
             List<AcademyToolRun> examRuns = toolRunRepository
-                    .findByUserIdAndToolTypeOrderByCreatedAtDesc(learnerId, AcademyToolType.EXAM_PREP)
+                    .findByUserIdAndWorkspaceIdOrderByCreatedAtDesc(learnerId, workspaceId)
                     .stream()
+                    .filter(run -> run.getToolType() == AcademyToolType.EXAM_PREP)
                     .limit(DEFAULT_RUN_HISTORY)
                     .filter(run -> run.getQuizId() != null)
                     .toList();
@@ -435,8 +438,9 @@ public class AcademyHomeServiceImpl implements AcademyHomeService {
 
             // 3. Bài nộp đang chờ chấm (grader queued).
             toolRunRepository
-                    .findByUserIdAndToolTypeOrderByCreatedAtDesc(learnerId, AcademyToolType.GRADER)
+                    .findByUserIdAndWorkspaceIdOrderByCreatedAtDesc(learnerId, workspaceId)
                     .stream()
+                    .filter(run -> run.getToolType() == AcademyToolType.GRADER)
                     .filter(run -> "queued".equalsIgnoreCase(run.getStatus()))
                     .findFirst()
                     .ifPresent(run -> recommendations.add(new Recommendation(

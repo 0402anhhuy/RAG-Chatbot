@@ -3,6 +3,7 @@ package com.knowledgehub.service.impl;
 import com.knowledgehub.dto.request.QuizAttemptRequest;
 import com.knowledgehub.dto.request.QuizCreateRequest;
 import com.knowledgehub.dto.request.QuizUpdateRequest;
+import com.knowledgehub.dto.response.QuizQuestionResponse;
 import com.knowledgehub.dto.response.QuizResponse;
 import com.knowledgehub.dto.response.QuizStatsResponse;
 import com.knowledgehub.entity.Quiz;
@@ -67,6 +68,22 @@ public class QuizServiceImpl implements QuizService {
     @Transactional(readOnly = true)
     public QuizResponse getQuiz(UUID quizId, UUID userId) {
         return toResponse(findQuiz(quizId), userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<QuizQuestionResponse> getQuestions(UUID quizId) {
+        findQuiz(quizId);
+        return questionRepository.findByQuizIdOrderByPositionAsc(quizId).stream()
+                .map(question -> new QuizQuestionResponse(
+                        question.getId(),
+                        question.getPosition(),
+                        question.getPrompt(),
+                        question.optionList(),
+                        question.getCorrectIndex(),
+                        question.getExplanation(),
+                        question.getRagSource()))
+                .toList();
     }
 
     @Override
@@ -420,24 +437,16 @@ public class QuizServiceImpl implements QuizService {
     }
 
     private Workspace resolveWorkspace(UUID ownerId, UUID workspaceId) {
-        if (workspaceId != null) {
-            return workspaceRepository.findById(workspaceId)
-                    .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
+        if (workspaceId == null) {
+            throw new IllegalArgumentException("workspaceId is required");
         }
-        if (ownerId == null) {
-            throw new IllegalArgumentException("ownerId is required");
+        Workspace workspace = workspaceRepository.findById(workspaceId)
+                .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
+        if (ownerId != null
+                && (workspace.getOwner() == null || !ownerId.equals(workspace.getOwner().getId()))) {
+            throw new ServiceEntityNotFoundException("Workspace not found: " + workspaceId);
         }
-        List<Workspace> owned = workspaceRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId);
-        if (!owned.isEmpty()) {
-            return owned.get(0);
-        }
-        User owner = userRepository.findById(ownerId)
-                .orElseThrow(() -> new ServiceEntityNotFoundException("User not found: " + ownerId));
-        Workspace workspace = new Workspace();
-        workspace.setName("Academy");
-        workspace.setDescription("Study workspace for the Academy Hub");
-        workspace.setOwner(owner);
-        return workspaceRepository.save(workspace);
+        return workspace;
     }
 
     private Quiz findQuiz(UUID quizId) {

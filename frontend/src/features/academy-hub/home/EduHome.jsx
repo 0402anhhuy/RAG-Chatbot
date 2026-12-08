@@ -50,7 +50,7 @@ const EduHome = ({ onNavigateTab, onLaunchTool, workspaceId }) => {
             }),
         [sessionUser?.id, workspaceId, range],
         {
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             onError: (err) => showToast(err.message || "Unable to load your dashboard.", "error"),
         },
     );

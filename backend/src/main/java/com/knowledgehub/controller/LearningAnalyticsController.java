@@ -1,20 +1,27 @@
 package com.knowledgehub.controller;
 
 import com.knowledgehub.dto.response.LearningAnalyticsResponse;
+import com.knowledgehub.entity.User;
+import com.knowledgehub.rag.RagWorkspaceAccess;
 import com.knowledgehub.service.interfaces.LearningAnalyticsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Số liệu học tập của tab Analytics (Academy Hub): mastery, competency
- * breakdown, điểm gần đây và knowledge gap — tất cả tính từ dữ liệu bài làm
- * thật.
+ * Số liệu học tập của tab Analytics (Academy Hub) trong một project.
+ *
+ * <p>
+ * Mastery, competency breakdown, điểm gần đây và knowledge gap đều tính từ dữ
+ * liệu bài làm thật của project được chọn.
+ * </p>
  */
 @RestController
 @RequiredArgsConstructor
@@ -22,18 +29,15 @@ import java.util.UUID;
 public class LearningAnalyticsController {
 
     private final LearningAnalyticsService learningAnalyticsService;
+    private final RagWorkspaceAccess workspaceAccess;
 
-    /**
-     * @param range 7d | 30d | all (mặc định 30d)
-     * @param userId người học cần xem số liệu
-     */
     @GetMapping
     public ResponseEntity<LearningAnalyticsResponse> getAnalytics(
-            @RequestParam(required = false) UUID ownerId,
-            @RequestParam(required = false) UUID workspaceId,
-            @RequestParam(required = false) UUID userId,
+            @AuthenticationPrincipal User user,
+            @RequestParam UUID workspaceId,
             @RequestParam(required = false) String range) {
+        workspaceAccess.requireReadAccess(user.getId(), workspaceId, List.of());
         return ResponseEntity.ok(
-                learningAnalyticsService.getAnalytics(ownerId, workspaceId, userId, range));
+                learningAnalyticsService.getAnalytics(user.getId(), workspaceId, user.getId(), range));
     }
 }

@@ -114,11 +114,12 @@ public class AcademyToolServiceImpl implements AcademyToolService {
     // --------------------------------------------------------------- catalog
     @Override
     @Transactional(readOnly = true)
-    public AcademyToolsResponse getTools(UUID userId) {
+    public AcademyToolsResponse getTools(UUID userId, UUID workspaceId) {
         requireUser(userId);
 
-        List<Document> documents = documentsOf(userId);
-        List<AcademyToolRun> runs = runRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        List<Document> documents = documentsOf(workspaceId);
+        List<AcademyToolRun> runs =
+                runRepository.findByUserIdAndWorkspaceIdOrderByCreatedAtDesc(userId, workspaceId);
         Map<AcademyToolType, List<AcademyToolRun>> runsByTool = runs.stream()
                 .collect(Collectors.groupingBy(AcademyToolRun::getToolType));
 
@@ -155,8 +156,8 @@ public class AcademyToolServiceImpl implements AcademyToolService {
         requireUser(userId);
         AcademyToolType type = requireTool(toolId);
 
-        List<Document> documents = documentsOf(userId);
-        Map<String, String> courseTitles = courseTitlesOf(userId);
+        List<Document> documents = documentsOf(workspaceId);
+        Map<String, String> courseTitles = courseTitlesOfWorkspace(workspaceId);
 
         List<AcademyToolContextResponse.SourceDocument> sources = documents.stream()
                 .map(document -> new AcademyToolContextResponse.SourceDocument(
@@ -194,7 +195,7 @@ public class AcademyToolServiceImpl implements AcademyToolService {
         requireUser(userId);
         AcademyToolType type = requireTool(toolId);
 
-        List<Document> allDocuments = documentsOf(userId);
+        List<Document> allDocuments = documentsOf(workspaceId);
         boolean llmReady = !providerRepository.findByUserIdOrderByProviderTypeAsc(userId).isEmpty();
         String blocked = blockedReasonOf(type, allDocuments, llmReady);
         if (blocked != null) {
@@ -211,7 +212,7 @@ public class AcademyToolServiceImpl implements AcademyToolService {
 
         AcademyToolRun run = new AcademyToolRun();
         run.setUserId(userId);
-        run.setWorkspaceId(resolveWorkspaceId(userId, workspaceId, documents));
+        run.setWorkspaceId(workspaceId);
         run.setToolType(type);
         run.setSourceCount(documents.size());
         run.setSourceDocumentIds(documents.stream().map(Document::getId)
@@ -231,20 +232,27 @@ public class AcademyToolServiceImpl implements AcademyToolService {
 
     @Override
     @Transactional(readOnly = true)
-    public AcademyToolsResponse.RunResult getLatestRun(UUID userId, String toolId) {
+    public AcademyToolsResponse.RunResult getLatestRun(
+            UUID userId, String toolId, UUID workspaceId) {
         requireUser(userId);
         AcademyToolType type = requireTool(toolId);
-        List<AcademyToolRun> runs = runRepository.findByUserIdAndToolTypeOrderByCreatedAtDesc(userId, type);
+        List<AcademyToolRun> runs =
+                runRepository.findByUserIdAndWorkspaceIdOrderByCreatedAtDesc(userId, workspaceId)
+                        .stream()
+                        .filter(run -> run.getToolType() == type)
+                        .toList();
         return runs.isEmpty() ? null : toResult(runs.get(0));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<AcademyToolsResponse.RunResult> listRuns(UUID userId, String toolId, Integer limit) {
+    public List<AcademyToolsResponse.RunResult> listRuns(
+            UUID userId, String toolId, UUID workspaceId, Integer limit) {
         requireUser(userId);
         AcademyToolType type = requireTool(toolId);
         int capped = limit == null || limit < 1 ? DEFAULT_RUN_HISTORY : Math.min(limit, MAX_RUN_HISTORY);
-        return runRepository.findByUserIdAndToolTypeOrderByCreatedAtDesc(userId, type).stream()
+        return runRepository.findByUserIdAndWorkspaceIdOrderByCreatedAtDesc(userId, workspaceId).stream()
+                .filter(run -> run.getToolType() == type)
                 .limit(capped)
                 .map(this::toResult)
                 .toList();
@@ -622,17 +630,13 @@ public class AcademyToolServiceImpl implements AcademyToolService {
     }
 
     /**
-     * Tài liệu thuộc mọi workspace của user, mới nhất trước.
+     * Tài liệu của đúng project hiện tại, mới nhất trước.
      */
-    private List<Document> documentsOf(UUID userId) {
-        List<Workspace> workspaces = workspaceRepository.findByOwnerIdOrderByCreatedAtDesc(userId);
-        List<Document> documents = new ArrayList<>();
-        for (Workspace workspace : workspaces) {
-            documents.addAll(documentRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspace.getId()));
+    private List<Document> documentsOf(UUID workspaceId) {
+        if (workspaceId == null) {
+            throw new IllegalArgumentException("workspaceId is required");
         }
-        documents.sort(Comparator.comparing(
-                Document::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())));
-        return documents;
+        return documentRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId);
     }
 
     private List<Document> selectSources(List<Document> documents, List<UUID> requestedIds) {
@@ -651,28 +655,10 @@ public class AcademyToolServiceImpl implements AcademyToolService {
         return selected;
     }
 
-    private UUID resolveWorkspaceId(UUID userId, UUID requested, List<Document> documents) {
-        if (requested != null) {
-            boolean owned = workspaceRepository.findByOwnerId(userId).stream()
-                    .anyMatch(workspace -> workspace.getId().equals(requested));
-            if (!owned) {
-                throw new IllegalArgumentException("Workspace does not belong to the user.");
-            }
-            return requested;
-        }
-        List<Workspace> workspaces = workspaceRepository.findByOwnerIdOrderByCreatedAtDesc(userId);
-        if (workspaces.isEmpty()) {
-            throw new IllegalStateException("No workspace found for the user.");
-        }
-        if (documents.isEmpty()) {
-            return workspaces.get(0).getId();
-        }
-        return documents.get(0).getWorkspace().getId();
-    }
-
-    private Map<String, String> courseTitlesOf(UUID userId) {
+    private Map<String, String> courseTitlesOfWorkspace(UUID workspaceId) {
         Map<String, String> titles = new LinkedHashMap<>();
-        for (Course course : courseRepository.findByWorkspaceOwnerIdOrderByCreatedAtAsc(userId)) {
+        if (workspaceId == null) return titles;
+        for (Course course : courseRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId)) {
             if (course.getCode() != null) {
                 titles.put(course.getCode().toUpperCase(Locale.ROOT), course.getTitle());
             }

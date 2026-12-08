@@ -513,3 +513,64 @@
 .btn-retry-sample:hover {
     text-decoration: underline;
 }
+
+/* Full assessment runner */
+.quiz-runner {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.quiz-runner-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.quiz-runner-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-sunken);
+    overflow: hidden;
+}
+
+.quiz-runner-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--success);
+    transition: width 0.2s ease;
+}
+
+.quiz-runner-source {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.quiz-runner-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.quiz-runner-result {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 0;
+    text-align: center;
+}
+
+.quiz-runner-score {
+    font-size: 2.4rem;
+    font-weight: 700;
+    color: var(--success);
+}
+
+.quiz-runner-result p {
+    color: var(--text-secondary);
+    font-size: 0.86rem;
+}

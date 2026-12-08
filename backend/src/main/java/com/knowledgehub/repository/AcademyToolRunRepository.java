@@ -16,4 +16,13 @@ public interface AcademyToolRunRepository extends JpaRepository<AcademyToolRun, 
     long countByUserIdAndToolType(UUID userId, AcademyToolType toolType);
 
     long countByUserIdAndToolTypeAndStatus(UUID userId, AcademyToolType toolType, String status);
+
+    List<AcademyToolRun> findByUserIdAndWorkspaceIdOrderByCreatedAtDesc(UUID userId, UUID workspaceId);
+
+    long countByWorkspaceId(UUID workspaceId);
+
+    List<AcademyToolRun> findByWorkspaceId(UUID workspaceId);
+
+    void deleteByWorkspaceId(UUID workspaceId);
 }
+

@@ -20,7 +20,7 @@ public interface AcademyToolService {
     /**
      * Catalog 4 công cụ kèm số liệu thật từ các lượt chạy và tài liệu đã index.
      */
-    AcademyToolsResponse getTools(UUID userId);
+    AcademyToolsResponse getTools(UUID userId, UUID workspaceId);
 
     /**
      * Ngữ cảnh mở một tool: danh sách tài liệu có thể chọn làm nguồn.
@@ -38,12 +38,13 @@ public interface AcademyToolService {
     /**
      * Xem lại lượt chạy gần nhất của một tool (null nếu chưa chạy lần nào).
      */
-    AcademyToolsResponse.RunResult getLatestRun(UUID userId, String toolId);
+    AcademyToolsResponse.RunResult getLatestRun(UUID userId, String toolId, UUID workspaceId);
 
     /**
      * Các lượt chạy gần đây của một tool, mới nhất trước.
      *
      * @param limit số lượt tối đa (mặc định 20, tối đa 50)
      */
-    List<AcademyToolsResponse.RunResult> listRuns(UUID userId, String toolId, Integer limit);
+    List<AcademyToolsResponse.RunResult> listRuns(
+            UUID userId, String toolId, UUID workspaceId, Integer limit);
 }

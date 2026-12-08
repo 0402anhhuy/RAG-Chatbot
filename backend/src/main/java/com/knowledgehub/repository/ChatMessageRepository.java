@@ -27,4 +27,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
             UUID workspaceId, MessageRole role, Instant since);
 
     long countBySessionWorkspaceIdAndRole(UUID workspaceId, MessageRole role);
+
+    void deleteBySessionId(UUID sessionId);
 }
+
+

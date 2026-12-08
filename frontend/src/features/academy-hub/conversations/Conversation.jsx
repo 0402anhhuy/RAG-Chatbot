@@ -17,6 +17,7 @@ import {
     Square,
     Globe,
     MoreVertical,
+    Pencil,
     FileCheck,
     Check,
     Copy,
@@ -25,7 +26,7 @@ import {
     Trash2,
     X,
 } from "lucide-react";
-import { studyApi } from "@/api";
+import { documentApi, studyApi } from "@/api";
 import DocumentTypeIcon from "@/components/document-icon/DocumentTypeIcon.jsx";
 import ThinkingCard from "@/components/chat/ThinkingCard.jsx";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
@@ -59,15 +60,23 @@ const SUGGESTED_PROMPTS = [
     "Giải thích khái niệm khó nhất trong tài liệu",
 ];
 
-const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null }) => {
+const Conversation = ({
+    workspaceId = null,
+    onLaunchTool,
+    initialDocument = null,
+    initialPrompt = "",
+}) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
     const [notebook, setNotebook] = useState(null);
+    const [sessions, setSessions] = useState([]);
+    const [sessionBusy, setSessionBusy] = useState(false);
+    const [projectDocuments, setProjectDocuments] = useState([]);
     const [sending, setSending] = useState(false);
     const [busySourceId, setBusySourceId] = useState(null);
     const [runningTool, setRunningTool] = useState(false);
-    const [inputText, setInputText] = useState("");
+    const [inputText, setInputText] = useState(initialPrompt || "");
 
     // Modal state
     const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
@@ -164,6 +173,31 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
             },
         },
     );
+
+    const refreshSessions = useCallback(async () => {
+        if (!workspaceId) return;
+        try {
+            const list = await studyApi.listSessions(workspaceId);
+            setSessions(Array.isArray(list) ? list : []);
+        } catch {
+            setSessions([]);
+        }
+    }, [workspaceId]);
+
+    useEffect(() => {
+        refreshSessions();
+    }, [refreshSessions, notebook?.sessionId, notebook?.sources?.length]);
+
+    useEffect(() => {
+        if (!workspaceId) {
+            setProjectDocuments([]);
+            return;
+        }
+        documentApi
+            .getByWorkspace(workspaceId)
+            .then((list) => setProjectDocuments(Array.isArray(list) ? list : []))
+            .catch(() => setProjectDocuments([]));
+    }, [workspaceId, notebook?.sessionId, notebook?.sources?.length]);
 
     // Catalog tool lấy từ API riêng (DB-backed); fallback về tools trong
     // notebook để grid vẫn hiện ngay khi request catalog chưa xong.
@@ -272,6 +306,10 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
         const text = inputText.trim();
         if (!text) return;
         if (!requireSession()) return;
+        if (activeSourceCount === 0) {
+            showToast("Add at least one source before asking the tutor.", "info");
+            return;
+        }
 
         try {
             setSending(true);
@@ -370,12 +408,94 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
         showToast("Notebook refreshed.", "info");
     };
 
+    const openSession = async (session) => {
+        if (!workspaceId || !session?.id || session.id === notebook?.sessionId) return;
+        try {
+            setSessionBusy(true);
+            const data = await studyApi.getWorkspace({
+                ownerId: sessionUser?.id,
+                workspaceId,
+                sessionId: session.id,
+            });
+            applyNotebook(data);
+        } catch (err) {
+            showToast(err.message || "Unable to open this chat.", "error");
+        } finally {
+            setSessionBusy(false);
+        }
+    };
+
+    const createSession = async () => {
+        if (!workspaceId) return;
+        try {
+            setSessionBusy(true);
+            const data = await studyApi.createSession(workspaceId, "New chat");
+            applyNotebook(data);
+            await refreshSessions();
+        } catch (err) {
+            showToast(err.message || "Unable to create a chat.", "error");
+        } finally {
+            setSessionBusy(false);
+        }
+    };
+
+    const renameSession = async (session) => {
+        const nextTitle = window.prompt("Rename chat", session.title || "New chat");
+        if (!nextTitle || !nextTitle.trim()) return;
+        try {
+            const data = await studyApi.renameSession(session.id, nextTitle.trim());
+            applyNotebook(data);
+            await refreshSessions();
+        } catch (err) {
+            showToast(err.message || "Unable to rename this chat.", "error");
+        }
+    };
+
+    const deleteSession = async (session) => {
+        if (!window.confirm(`Delete chat "${session.title}"? This cannot be undone.`)) return;
+        try {
+            setSessionBusy(true);
+            await studyApi.deleteSession(session.id);
+            await refreshSessions();
+            if (session.id === notebook?.sessionId) {
+                const data = await studyApi.getWorkspace({
+                    ownerId: sessionUser?.id,
+                    workspaceId,
+                });
+                applyNotebook(data);
+            }
+        } catch (err) {
+            showToast(err.message || "Unable to delete this chat.", "error");
+        } finally {
+            setSessionBusy(false);
+        }
+    };
+
+    const addExistingSource = async (documentId) => {
+        if (!notebook?.sessionId || !documentId) return;
+        try {
+            const data = await studyApi.addSource(notebook.sessionId, {
+                documentId,
+                checked: true,
+            });
+            applyNotebook(data);
+            showToast("Source added to this chat.", "success");
+        } catch (err) {
+            showToast(err.message || "Unable to add this source.", "error");
+        }
+    };
+
     const getFileIcon = (type) => <DocumentTypeIcon ext={(type || "").toLowerCase()} size={18} />;
 
     const sourceOptions = sources.map((source) => ({
         value: source.attachmentId,
         label: source.name,
     }));
+
+    const attachedDocumentIds = new Set(sources.map((source) => source.documentId));
+    const attachableDocuments = projectDocuments.filter(
+        (document) => !attachedDocumentIds.has(document.id),
+    );
 
     return (
         <div className="conversations-tab-bounds">
@@ -414,6 +534,62 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
                     className="studio-column left-tools-panel"
                     style={{ width: `${leftWidth}px`, flexShrink: 0 }}
                 >
+                    <div className="chat-sessions-block">
+                        <div className="chat-sessions-head">
+                            <h3>Chats</h3>
+                            <button
+                                type="button"
+                                className="btn-chat-new"
+                                onClick={createSession}
+                                disabled={sessionBusy || !workspaceId}
+                            >
+                                <Plus size={12} /> New chat
+                            </button>
+                        </div>
+                        <div className="chat-session-list">
+                            {sessions.length === 0 ? (
+                                <p className="empty-subtext">No chat in this project yet.</p>
+                            ) : (
+                                sessions.map((session) => (
+                                    <div
+                                        key={session.id}
+                                        className={`chat-session-item ${
+                                            session.id === notebook?.sessionId ? "active" : ""
+                                        }`}
+                                        onClick={() => openSession(session)}
+                                    >
+                                        <div className="chat-session-copy">
+                                            <strong>{session.title || "New chat"}</strong>
+                                            <small>{session.sourceCount} sources</small>
+                                        </div>
+                                        <div className="chat-session-actions">
+                                            <button
+                                                type="button"
+                                                title="Rename chat"
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
+                                                    renameSession(session);
+                                                }}
+                                            >
+                                                <Pencil size={11} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                title="Delete chat"
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
+                                                    deleteSession(session);
+                                                }}
+                                            >
+                                                <Trash2 size={11} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </div>
+
                     <div className="column-panel-header">
                         <h3>Studio</h3>
                         <span className="panel-badge-count">
@@ -690,10 +866,12 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
                                 rows={2}
                             />
                             <div className="prompt-controls-bar">
-                                <span className="active-sources-hint">
-                                    <i className="source-status-dot" aria-hidden="true" />
-                                    {activeSourceCount} nguồn tài liệu đang áp dụng
-                                </span>
+                                        <span className="active-sources-hint">
+                                            <i className="source-status-dot" aria-hidden="true" />
+                                            {activeSourceCount > 0
+                                                ? `${activeSourceCount} sources active`
+                                                : "Add a source to start chatting"}
+                                        </span>
                                 <div className="prompt-send-cluster">
                                     <span className="composer-shortcut-hint">
                                         <kbd>Enter</kbd> để gửi
@@ -701,7 +879,11 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
                                     <button
                                         type="submit"
                                         className="btn-submit-message"
-                                        disabled={!inputText.trim() || sending}
+                                        disabled={
+                                            !inputText.trim() ||
+                                            sending ||
+                                            activeSourceCount === 0
+                                        }
                                         aria-label="Gửi câu hỏi"
                                     >
                                         {sending ? (
@@ -752,6 +934,21 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
                         hidden
                         onChange={handleFileUpload}
                     />
+
+                    {attachableDocuments.length > 0 && (
+                        <div className="source-selector-wrapper">
+                            <CustomSelector
+                                options={attachableDocuments.map((document) => ({
+                                    value: document.id,
+                                    label: document.title || document.filename,
+                                }))}
+                                value=""
+                                onChange={addExistingSource}
+                                placeholder="Add a source from this project"
+                                portal
+                            />
+                        </div>
+                    )}
 
                     {sourceOptions.length > 0 && (
                         <div className="source-selector-wrapper">
@@ -875,7 +1072,9 @@ const Conversation = ({ workspaceId = null, onLaunchTool, initialDocument = null
 
                         <div className="modal-note-body">
                             <div className="modal-form-group">
-                                <label>Tiêu đề ghi chú *</label>
+                                <label>
+                                    Tiêu đề ghi chú <span className="req-star">*</span>
+                                </label>
                                 <input
                                     type="text"
                                     className="modal-input-control"

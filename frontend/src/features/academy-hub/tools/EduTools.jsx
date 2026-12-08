@@ -1,12 +1,15 @@
-
+import { useEffect, useState } from "react";
 import { ArrowRight, BookOpen, CheckCircle2, GraduationCap, Loader2, Sparkles } from "lucide-react";
 import { academyToolApi } from "@/api";
 import { useToast } from "@/context/ToastContext.jsx";
 import { useAsyncData } from "@/hooks/useAsyncData.js";
-import "@/features/academy-hub/tools/EduTools.css";
 import { getSessionUser } from "@/lib/session";
+import { SocraticTutorWorkspace } from "@/features/academy-hub/tools/workspaces/SocraticTutorWorkspace.jsx";
+import { ExamPrepWorkspace } from "@/features/academy-hub/tools/workspaces/ExamPrepWorkspace.jsx";
+import { AssignmentGraderWorkspace } from "@/features/academy-hub/tools/workspaces/AssignmentGraderWorkspace.jsx";
+import { CoursewareRAGWorkspace } from "@/features/academy-hub/tools/workspaces/CoursewareRAGWorkspace.jsx";
+import "@/features/academy-hub/tools/EduTools.css";
 
-// Icon theo tool id do BE trả về (BE chỉ trả id, FE giữ phần trình bày).
 const TOOL_ICONS = {
     tutor: GraduationCap,
     exam_prep: Sparkles,
@@ -14,29 +17,50 @@ const TOOL_ICONS = {
     courseware: BookOpen,
 };
 
-const EduTools = ({ onLaunchTool }) => {
+const EduTools = ({ workspaceId = null, initialTool = null, onToolConsumed }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
+    const [activeToolId, setActiveToolId] = useState(null);
 
     const { data, loading } = useAsyncData(
-        () => academyToolApi.list(sessionUser.id),
-        [sessionUser?.id],
+        () => academyToolApi.list(sessionUser.id, workspaceId),
+        [sessionUser?.id, workspaceId],
         {
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             initialData: null,
             onError: (err) => showToast(err.message || "Unable to load the tool suite.", "error"),
         },
     );
 
+    useEffect(() => {
+        if (!initialTool) return;
+        setActiveToolId(initialTool);
+        onToolConsumed?.();
+    }, [initialTool, onToolConsumed]);
+
     const tools = data?.tools || [];
 
     const handleLaunch = (tool) => {
-        // Tool chưa đủ điều kiện vẫn mở được: workspace hiển thị đúng việc cần làm.
         if (!tool.runnable) {
             showToast(tool.blockedReason || "This tool needs more setup.", "warning");
         }
-        onLaunchTool?.(tool.id);
+        setActiveToolId(tool.id);
     };
+
+    const handleBack = () => setActiveToolId(null);
+
+    if (activeToolId === "tutor") {
+        return <SocraticTutorWorkspace workspaceId={workspaceId} onBackToHub={handleBack} />;
+    }
+    if (activeToolId === "exam_prep") {
+        return <ExamPrepWorkspace workspaceId={workspaceId} onBackToHub={handleBack} />;
+    }
+    if (activeToolId === "grader") {
+        return <AssignmentGraderWorkspace workspaceId={workspaceId} onBackToHub={handleBack} />;
+    }
+    if (activeToolId === "courseware") {
+        return <CoursewareRAGWorkspace workspaceId={workspaceId} onBackToHub={handleBack} />;
+    }
 
     return (
         <div className="edu-tools-bounds">
@@ -47,7 +71,7 @@ const EduTools = ({ onLaunchTool }) => {
                         {data
                             ? `${tools.length} integrated AI learning engines · ${data.documentCount} indexed source${
                                   data.documentCount === 1 ? "" : "s"
-                              }`
+                              } in this project`
                             : "Loading your learning engines..."}
                     </span>
                 </div>

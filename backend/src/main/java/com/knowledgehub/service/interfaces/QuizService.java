@@ -3,6 +3,7 @@ package com.knowledgehub.service.interfaces;
 import com.knowledgehub.dto.request.QuizAttemptRequest;
 import com.knowledgehub.dto.request.QuizCreateRequest;
 import com.knowledgehub.dto.request.QuizUpdateRequest;
+import com.knowledgehub.dto.response.QuizQuestionResponse;
 import com.knowledgehub.dto.response.QuizResponse;
 import com.knowledgehub.dto.response.QuizStatsResponse;
 
@@ -20,6 +21,8 @@ public interface QuizService {
     List<QuizResponse> getQuizzes(UUID ownerId, UUID workspaceId, UUID userId, String status, String search);
 
     QuizResponse getQuiz(UUID quizId, UUID userId);
+
+    List<QuizQuestionResponse> getQuestions(UUID quizId);
 
     QuizStatsResponse getStats(UUID ownerId, UUID workspaceId, UUID userId);
 

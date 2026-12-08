@@ -1,4 +1,13 @@
-import { ChevronDown, ChevronRight, FileCode, FileText, Folder, FolderOpen } from "lucide-react";
+import { memo } from "react";
+import {
+    ChevronDown,
+    ChevronRight,
+    FileCode,
+    FileText,
+    Folder,
+    FolderOpen,
+    MoreVertical,
+} from "lucide-react";
 import GitMarkIcon from "@/features/developer-hub/projects/workbench/components/GitMarkIcon.jsx";
 
 const FILE_ICON_BY_LANGUAGE = {
@@ -18,27 +27,52 @@ const iconFor = (node) => {
     return FILE_ICON_BY_LANGUAGE[node.language] || FileText;
 };
 
-const TreeNode = ({ node, depth, expanded, activePath, onToggleFolder, onOpenFile }) => {
+const TreeNode = ({
+    node,
+    depth,
+    expanded,
+    activePath,
+    onToggleFolder,
+    onOpenFile,
+    onMore,
+    onPrefetchFile,
+}) => {
     const indent = { paddingLeft: `${8 + depth * 12}px` };
 
     if (node.kind === "folder") {
         const isOpen = expanded.has(node.path);
         return (
             <div className="wb-tree-branch">
-                <button
-                    type="button"
-                    className="wb-tree-row folder"
-                    style={indent}
-                    onClick={() => onToggleFolder(node.path)}
-                >
-                    {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    {isOpen ? (
-                        <FolderOpen size={13} className="wb-tree-folder-icon" />
-                    ) : (
-                        <Folder size={13} className="wb-tree-folder-icon" />
+                <div className="wb-tree-row-wrap">
+                    <button
+                        type="button"
+                        className="wb-tree-row folder"
+                        style={indent}
+                        onClick={() => onToggleFolder(node.path)}
+                    >
+                        {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                        {isOpen ? (
+                            <FolderOpen size={13} className="wb-tree-folder-icon" />
+                        ) : (
+                            <Folder size={13} className="wb-tree-folder-icon" />
+                        )}
+                        <span className="wb-tree-label">{node.name}</span>
+                    </button>
+                    {onMore && (
+                        <button
+                            type="button"
+                            className="wb-tree-more"
+                            title="Folder actions"
+                            aria-label={`Actions for folder ${node.name}`}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onMore(node, event);
+                            }}
+                        >
+                            <MoreVertical size={13} />
+                        </button>
                     )}
-                    <span className="wb-tree-label">{node.name}</span>
-                </button>
+                </div>
                 {isOpen &&
                     node.children.map((child) => (
                         <TreeNode
@@ -49,6 +83,8 @@ const TreeNode = ({ node, depth, expanded, activePath, onToggleFolder, onOpenFil
                             activePath={activePath}
                             onToggleFolder={onToggleFolder}
                             onOpenFile={onOpenFile}
+                            onMore={onMore}
+                            onPrefetchFile={onPrefetchFile}
                         />
                     ))}
             </div>
@@ -59,25 +95,50 @@ const TreeNode = ({ node, depth, expanded, activePath, onToggleFolder, onOpenFil
     const isActive = activePath === node.path;
 
     return (
-        <button
-            type="button"
-            className={`wb-tree-row file ${isActive ? "active" : ""}`}
-            style={indent}
-            onClick={() => onOpenFile(node)}
-            title={node.path}
-        >
-            <Icon size={13} className="wb-tree-file-icon" />
-            <span className="wb-tree-label">{node.name}</span>
-            {node.editedByUser && (
-                <span className="wb-git-badge modified" title="Edited by you">
-                    M
-                </span>
+        <div className="wb-tree-row-wrap">
+            <button
+                type="button"
+                className={`wb-tree-row file ${isActive ? "active" : ""}`}
+                style={indent}
+                onClick={() => onOpenFile(node)}
+                onMouseEnter={() => onPrefetchFile?.(node)}
+                title={node.path}
+            >
+                <Icon size={13} className="wb-tree-file-icon" />
+                <span className="wb-tree-label">{node.name}</span>
+                {node.editedByUser && (
+                    <span className="wb-git-badge modified" title="Edited by you">
+                        M
+                    </span>
+                )}
+            </button>
+            {onMore && (
+                <button
+                    type="button"
+                    className="wb-tree-more"
+                    title="File actions"
+                    aria-label={`Actions for file ${node.name}`}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onMore(node, event);
+                    }}
+                >
+                    <MoreVertical size={13} />
+                </button>
             )}
-        </button>
+        </div>
     );
 };
 
-const WorkbenchFileTree = ({ nodes = [], expanded, activePath, onToggleFolder, onOpenFile }) => {
+const WorkbenchFileTree = ({
+    nodes = [],
+    expanded,
+    activePath,
+    onToggleFolder,
+    onOpenFile,
+    onMore,
+    onPrefetchFile,
+}) => {
     if (!nodes.length) {
         return null;
     }
@@ -92,10 +153,12 @@ const WorkbenchFileTree = ({ nodes = [], expanded, activePath, onToggleFolder, o
                     activePath={activePath}
                     onToggleFolder={onToggleFolder}
                     onOpenFile={onOpenFile}
+                    onMore={onMore}
+                    onPrefetchFile={onPrefetchFile}
                 />
             ))}
         </div>
     );
 };
 
-export default WorkbenchFileTree;
+export default memo(WorkbenchFileTree);

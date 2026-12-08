@@ -1,5 +1,5 @@
 // Các block hiển thị dùng chung cho Stream View và panel chi tiết của Agent Map.
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
     ChevronRight,
     Check,
@@ -9,6 +9,10 @@ import {
     MinusCircle,
     Pencil,
     Terminal,
+    ThumbsUp,
+    ThumbsDown,
+    Sparkles,
+    Cpu,
 } from "lucide-react";
 import ThinkingCard from "@/components/chat/ThinkingCard.jsx";
 import { markdownToHtml } from "../helpers/markdown.js";
@@ -71,7 +75,7 @@ const splitFences = (markdown = "") => {
     return blocks;
 };
 
-export const CodeBlock = ({ code, language = "plaintext" }) => {
+export const CodeBlock = memo(({ code, language = "plaintext" }) => {
     const [copied, setCopied] = useState(false);
     const html = useMemo(() => highlightCode(code, normalizeLang(language)), [code, language]);
 
@@ -99,12 +103,12 @@ export const CodeBlock = ({ code, language = "plaintext" }) => {
             </pre>
         </div>
     );
-};
+});
 
 /* ------------------------------------------------------------------ blocks */
 
 /** Text (markdown) — code fence có highlight + Copy. */
-export const TextBlock = ({ part }) => {
+export const TextBlock = memo(({ part }) => {
     const blocks = useMemo(() => splitFences(part.text || ""), [part.text]);
 
     return (
@@ -122,17 +126,17 @@ export const TextBlock = ({ part }) => {
             )}
         </div>
     );
-};
+});
 
 /** Thinking: thẻ VibeFlow — tự mở khi stream, thu gọn + "Show more" khi xong. */
-export const ThinkingBlock = ({ part }) => (
+export const ThinkingBlock = memo(({ part }) => (
     <ThinkingCard
         text={part.text || ""}
         status={part.status || "success"}
         startedAt={part.startedAt}
         endedAt={part.endedAt}
     />
-);
+));
 
 const STATUS_ICON = {
     running: <Loader2 size={12} className="agent-spin" />,
@@ -142,7 +146,7 @@ const STATUS_ICON = {
 };
 
 /** Diff theo dòng: "-" nền đỏ, "+" nền xanh. */
-export const DiffView = ({ part }) => {
+export const DiffView = memo(({ part }) => {
     const rows = useMemo(() => diffLines(part), [part]);
     if (!rows.length) return null;
     return (
@@ -160,7 +164,7 @@ export const DiffView = ({ part }) => {
             ))}
         </div>
     );
-};
+});
 
 const shortPath = (path) => {
     if (!path) return "";
@@ -169,7 +173,7 @@ const shortPath = (path) => {
 };
 
 /** Tool block: dark, viền tím, header monospace, body scroll. */
-export const ToolBlock = ({ part }) => {
+export const ToolBlock = memo(({ part }) => {
     const edit = isToolEdit(part);
     const hasDiff = edit && diffLines(part).length > 0;
     const [open, setOpen] = useState(hasDiff); // edit file mặc định mở
@@ -213,19 +217,121 @@ export const ToolBlock = ({ part }) => {
             )}
         </div>
     );
-};
+});
 
-export const PartBlock = ({ part }) => {
+export const PartBlock = memo(({ part }) => {
     if (part.type === PART_TYPE.THINKING) return <ThinkingBlock part={part} />;
     if (part.type === PART_TYPE.TOOL) return <ToolBlock part={part} />;
     return <TextBlock part={part} />;
+});
+
+/** Một message của assistant: thinking + response nằm trong CÙNG một pill lớn. */
+const formatRelativeTime = (value) => {
+    if (!value) return "";
+    const timestamp = Date.parse(value);
+    if (!timestamp) return "";
+    const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days}d ago`;
 };
 
-/** Một message của assistant: các part xen kẽ đúng thứ tự. */
-export const AssistantMessage = ({ message }) => (
-    <div className="agent-message assistant">
-        {message.parts.map((part) => (
-            <PartBlock key={part.id} part={part} />
-        ))}
-    </div>
-);
+const estimateTokens = (text) => Math.max(1, Math.round(String(text || "").length / 4));
+
+const formatTokens = (tokens) => {
+    const value = Number(tokens) || 0;
+    if (value >= 1000000) return `${(value / 1000000).toFixed(2)}M`;
+    if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+    return String(value);
+};
+
+export const AssistantMessage = ({ message, modelLabel = "" }) => {
+    const [reaction, setReaction] = useState(null);
+    const [copied, setCopied] = useState(false);
+
+    const parts = message.parts || [];
+    const thinkingParts = parts.filter((part) => part.type === PART_TYPE.THINKING);
+    const bodyParts = parts.filter((part) => part.type !== PART_TYPE.THINKING);
+    const bodyText = bodyParts
+        .filter((part) => part.type === PART_TYPE.TEXT)
+        .map((part) => part.text || "")
+        .join("\n\n");
+    const tokens = Number(message.usage?.totalTokens) || estimateTokens(bodyText);
+    const timeLabel = formatRelativeTime(message.createdAt);
+    const chipLabel = message.model || modelLabel;
+
+    const copyMessage = async () => {
+        try {
+            await navigator.clipboard.writeText(bodyText);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1400);
+        } catch {
+            /* clipboard blocked — keep UI silent */
+        }
+    };
+
+    return (
+        <div className="agent-message assistant">
+            <div className="agent-response-head">
+                <span className="agent-response-brand">
+                    <Sparkles size={13} />
+                    VibeFlow
+                </span>
+                {chipLabel && (
+                    <span className="agent-model-chip">
+                        <Cpu size={11} />
+                        {chipLabel}
+                    </span>
+                )}
+                {timeLabel && <span className="agent-response-time">{timeLabel}</span>}
+            </div>
+
+            <div className="agent-response-card">
+                {thinkingParts.length > 0 && (
+                    <div className="agent-thinking-stack">
+                        {thinkingParts.map((part) => (
+                            <PartBlock key={part.id} part={part} />
+                        ))}
+                    </div>
+                )}
+                {bodyParts.length > 0 && (
+                    <div className="agent-response-body">
+                        {bodyParts.map((part) => (
+                            <PartBlock key={part.id} part={part} />
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            <div className="agent-response-foot">
+                <button
+                    type="button"
+                    className={reaction === "up" ? "is-active" : ""}
+                    title="Good response"
+                    onClick={() => setReaction((prev) => (prev === "up" ? null : "up"))}
+                >
+                    <ThumbsUp size={13} />
+                </button>
+                <button
+                    type="button"
+                    className={reaction === "down" ? "is-active" : ""}
+                    title="Bad response"
+                    onClick={() => setReaction((prev) => (prev === "down" ? null : "down"))}
+                >
+                    <ThumbsDown size={13} />
+                </button>
+                <button type="button" title="Copy response" onClick={copyMessage}>
+                    {copied ? <Check size={13} /> : <Copy size={13} />}
+                    <span>{copied ? "Copied" : "Copy"}</span>
+                </button>
+                {tokens > 0 && (
+                    <span className="agent-response-meta">~{formatTokens(tokens)} tokens</span>
+                )}
+            </div>
+        </div>
+    );
+};
+

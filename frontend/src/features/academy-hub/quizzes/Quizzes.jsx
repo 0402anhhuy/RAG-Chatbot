@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { quizApi } from "@/api";
 import CustomSelector from "@/components/selector/CustomSelector.jsx";
+import Modal from "@/components/ui/Modal.jsx";
 import { useToast } from "@/context/ToastContext.jsx";
 import { useAsyncData } from "@/hooks/useAsyncData.js";
 import "@/features/academy-hub/quizzes/Quizzes.css";
@@ -41,7 +42,7 @@ const BLANK_QUESTION = {
     ragSource: "",
 };
 
-const Quizzes = ({ onLaunchTool }) => {
+const Quizzes = ({ workspaceId = null }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
@@ -66,6 +67,15 @@ const Quizzes = ({ onLaunchTool }) => {
     const [createQuestions, setCreateQuestions] = useState([{ ...BLANK_QUESTION }]);
     const [creating, setCreating] = useState(false);
 
+    // Full assessment runner
+    const [runnerOpen, setRunnerOpen] = useState(false);
+    const [runnerQuiz, setRunnerQuiz] = useState(null);
+    const [runnerQuestions, setRunnerQuestions] = useState([]);
+    const [runnerAnswers, setRunnerAnswers] = useState({});
+    const [runnerIndex, setRunnerIndex] = useState(0);
+    const [runnerSubmitting, setRunnerSubmitting] = useState(false);
+    const [runnerResult, setRunnerResult] = useState(null);
+
     const messagesEndRef = useRef(null);
 
     const selectedQuiz = useMemo(
@@ -74,22 +84,27 @@ const Quizzes = ({ onLaunchTool }) => {
     );
 
     // ------------------------------------------------------------------ load
-    const { loading } = useAsyncData(
+    const { loading, reload: reloadQuizzes } = useAsyncData(
         () => {
             const status = activeTabFilter === "all" ? undefined : activeTabFilter.toUpperCase();
             return Promise.all([
                 quizApi.list({
                     ownerId: sessionUser.id,
+                    workspaceId,
                     userId: sessionUser.id,
                     status,
                     search: searchFilter.trim() || undefined,
                 }),
-                quizApi.stats({ ownerId: sessionUser.id, userId: sessionUser.id }),
+                quizApi.stats({
+                    ownerId: sessionUser.id,
+                    workspaceId,
+                    userId: sessionUser.id,
+                }),
             ]);
         },
-        [sessionUser?.id, activeTabFilter, searchFilter],
+        [sessionUser?.id, workspaceId, activeTabFilter, searchFilter],
         {
-            enabled: Boolean(sessionUser?.id),
+            enabled: Boolean(sessionUser?.id && workspaceId),
             debounceMs: 300,
             onSuccess: ([list, summary]) => {
                 setQuizzes(list || []);
@@ -129,13 +144,45 @@ const Quizzes = ({ onLaunchTool }) => {
         if (!selectedQuiz || !sessionUser?.id) return;
         try {
             setBusyAction("start");
-            const updated = await quizApi.startAttempt(selectedQuiz.id, sessionUser.id);
+            const updated = await quizApi.startAttempt(selectedQuiz.id);
+            const questions = await quizApi.getQuestions(selectedQuiz.id);
             setQuizzes((prev) => prev.map((quiz) => (quiz.id === updated.id ? updated : quiz)));
-            showToast("Assessment started.", "success");
+            setRunnerQuiz(selectedQuiz);
+            setRunnerQuestions(Array.isArray(questions) ? questions : []);
+            setRunnerAnswers({});
+            setRunnerIndex(0);
+            setRunnerResult(null);
+            setRunnerOpen(true);
         } catch (err) {
             showToast(err.message || "Unable to start the assessment.", "error");
         } finally {
             setBusyAction(null);
+        }
+    };
+
+    const handleSubmitAssessment = async () => {
+        if (!runnerQuiz || !runnerQuestions.length) return;
+        const correctCount = runnerQuestions.reduce(
+            (total, question, index) =>
+                total + (runnerAnswers[index] === question.correctIndex ? 1 : 0),
+            0,
+        );
+        try {
+            setRunnerSubmitting(true);
+            const updated = await quizApi.submitAttempt(runnerQuiz.id, {
+                correctCount,
+                questionCount: runnerQuestions.length,
+            });
+            setQuizzes((prev) =>
+                prev.map((quiz) => (quiz.id === updated.id ? updated : quiz)),
+            );
+            setRunnerResult({ correctCount, total: runnerQuestions.length });
+            reloadQuizzes();
+            showToast("Assessment submitted.", "success");
+        } catch (err) {
+            showToast(err.message || "Unable to submit the assessment.", "error");
+        } finally {
+            setRunnerSubmitting(false);
         }
     };
 
@@ -147,14 +194,14 @@ const Quizzes = ({ onLaunchTool }) => {
             setBusyAction("submit");
             const total = selectedQuiz.totalQuestions || 1;
             if (total === 1) {
-                const updated = await quizApi.submitAttempt(selectedQuiz.id, sessionUser.id, {
+                const updated = await quizApi.submitAttempt(selectedQuiz.id, {
                     correctCount: selectedOption === selectedQuiz.sampleQuestion?.correct ? 1 : 0,
                     questionCount: 1,
                 });
                 setQuizzes((prev) => prev.map((quiz) => (quiz.id === updated.id ? updated : quiz)));
                 showToast("Assessment submitted.", "success");
             } else {
-                const updated = await quizApi.startAttempt(selectedQuiz.id, sessionUser.id);
+            const updated = await quizApi.startAttempt(selectedQuiz.id);
                 setQuizzes((prev) => prev.map((quiz) => (quiz.id === updated.id ? updated : quiz)));
                 showToast(
                     `Answer recorded. ${total} questions left in the full assessment.`,
@@ -233,6 +280,7 @@ const Quizzes = ({ onLaunchTool }) => {
         try {
             setCreating(true);
             const created = await quizApi.create(sessionUser.id, {
+                workspaceId,
                 title: createForm.title.trim(),
                 courseCode: createForm.courseCode.trim() || null,
                 difficulty: createForm.difficulty,
@@ -255,6 +303,7 @@ const Quizzes = ({ onLaunchTool }) => {
     // ---------------------------------------------------------------- render
     const totalCount =
         activeTabFilter === "all" && !searchFilter.trim() ? stats?.totalQuizzes : null;
+    const runnerQuestion = runnerQuestions[runnerIndex] || null;
 
     return (
         <div className="quizzes-tab-bounds">
@@ -538,13 +587,7 @@ const Quizzes = ({ onLaunchTool }) => {
                                     <button
                                         type="button"
                                         className="btn-start-drill"
-                                        onClick={() => {
-                                            // Mở workspace luyện thi để làm full assessment;
-                                            // đồng thời ghi nhận lượt làm để trạng thái chuyển
-                                            // sang "In Progress" thật trong DB.
-                                            onLaunchTool?.("exam_prep");
-                                            handleStartAssessment();
-                                        }}
+                                        onClick={handleStartAssessment}
                                         disabled={busyAction === "start"}
                                     >
                                         {busyAction === "start" ? (
@@ -682,6 +725,142 @@ const Quizzes = ({ onLaunchTool }) => {
                     )}
                 </div>
             )}
+            <Modal
+                isOpen={runnerOpen}
+                onClose={() => setRunnerOpen(false)}
+                title={runnerQuiz?.title || "Full assessment"}
+                subtitle={
+                    runnerResult
+                        ? "Assessment submitted"
+                        : `${runnerQuestions.length} questions · ${
+                              runnerQuiz?.timeMinutes || 0
+                          } minutes`
+                }
+                size="lg"
+            >
+                {runnerResult ? (
+                    <div className="quiz-runner-result">
+                        <div className="quiz-runner-score">
+                            {Math.round(
+                                (runnerResult.correctCount / runnerResult.total) * 100,
+                            )}
+                            %
+                        </div>
+                        <p>
+                            {runnerResult.correctCount} / {runnerResult.total} correct
+                            answers.
+                        </p>
+                        <div className="quiz-runner-actions">
+                            <button
+                                type="button"
+                                className="btn-start-drill"
+                                onClick={() => setRunnerOpen(false)}
+                            >
+                                Back to quizzes
+                            </button>
+                            <button
+                                type="button"
+                                className="btn-retry-sample"
+                                onClick={handleStartAssessment}
+                            >
+                                <RotateCcw size={12} /> Retry assessment
+                            </button>
+                        </div>
+                    </div>
+                ) : runnerQuestion ? (
+                    <div className="quiz-runner">
+                        <div className="quiz-runner-progress">
+                            <span>
+                                Question {runnerIndex + 1} / {runnerQuestions.length}
+                            </span>
+                            <div className="quiz-runner-track">
+                                <div
+                                    className="quiz-runner-fill"
+                                    style={{
+                                        width: `${
+                                            ((runnerIndex + 1) / runnerQuestions.length) * 100
+                                        }%`,
+                                    }}
+                                />
+                            </div>
+                        </div>
+
+                        <p className="question-body-text">{runnerQuestion.prompt}</p>
+
+                        <div className="options-selection-group">
+                            {runnerQuestion.options.map((option, optionIndex) => {
+                                const picked = runnerAnswers[runnerIndex] === optionIndex;
+                                return (
+                                    <button
+                                        key={`${runnerQuestion.id}-${optionIndex}`}
+                                        type="button"
+                                        className={`option-answer-btn ${
+                                            picked ? "selected-choice" : ""
+                                        }`}
+                                        onClick={() =>
+                                            setRunnerAnswers((prev) => ({
+                                                ...prev,
+                                                [runnerIndex]: optionIndex,
+                                            }))
+                                        }
+                                    >
+                                        <span className="option-letter">
+                                            {String.fromCharCode(65 + optionIndex)}
+                                        </span>
+                                        <span className="option-text">{option}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {runnerQuestion.ragSource && (
+                            <p className="quiz-runner-source">
+                                Source: {runnerQuestion.ragSource}
+                            </p>
+                        )}
+
+                        <div className="quiz-runner-actions">
+                            <button
+                                type="button"
+                                className="btn-aph-ghost"
+                                disabled={runnerIndex === 0}
+                                onClick={() => setRunnerIndex((prev) => Math.max(prev - 1, 0))}
+                            >
+                                Previous
+                            </button>
+                            {runnerIndex < runnerQuestions.length - 1 ? (
+                                <button
+                                    type="button"
+                                    className="btn-start-drill"
+                                    onClick={() =>
+                                        setRunnerIndex((prev) =>
+                                            Math.min(prev + 1, runnerQuestions.length - 1),
+                                        )
+                                    }
+                                >
+                                    Next question
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="btn-start-drill"
+                                    disabled={runnerSubmitting}
+                                    onClick={handleSubmitAssessment}
+                                >
+                                    {runnerSubmitting ? (
+                                        <Loader2 size={13} className="spin-animate" />
+                                    ) : null}
+                                    Submit assessment
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                    <div className="quiz-runner-result">
+                        <p>This assessment has no questions yet.</p>
+                    </div>
+                )}
+            </Modal>
             <div ref={messagesEndRef} />
         </div>
     );

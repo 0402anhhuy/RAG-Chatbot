@@ -1,7 +1,14 @@
-import { useState } from "react";
-import { ChevronDown, Menu, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, LogOut, Menu, Search } from "lucide-react";
 import ThemePicker from "@/components/theme/ThemePicker.jsx";
+import { userSettingsApi } from "@/api/settings.js";
+import { getSessionUserId } from "@/lib/session";
 import "./SidebarRail.css";
+
+const formatMoney = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? `$${number.toFixed(2)}` : "$0.00";
+};
 
 /**
  * Rail điều hướng dùng chung cho mọi hub (Developer Hub, Academy Hub, Project,
@@ -16,6 +23,7 @@ import "./SidebarRail.css";
  * @param {Function} onSearch
  * @param {string} searchLabel
  * @param {object} submenu      { parentId, items, activeId, onSelect }
+ * @param {object} accountMenu  { items, onSelect, onLogout, version } — bật popup tài khoản
  */
 const SidebarRail = ({
     items = [],
@@ -30,8 +38,15 @@ const SidebarRail = ({
     onProfileClick,
     accent = "default",
     submenu = null,
+    accountMenu = null,
 }) => {
     const [isSubmenuOpen, setIsSubmenuOpen] = useState(true);
+    const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+    const [accountUsage, setAccountUsage] = useState(null);
+
+    const profileButtonRef = useRef(null);
+    const accountPopoverRef = useRef(null);
+    const hasAccountMenu = Boolean(accountMenu);
 
     const handleItemClick = (item) => {
         if (!submenu || item.id !== submenu.parentId) {
@@ -54,7 +69,58 @@ const SidebarRail = ({
         }
     };
 
+    // Đóng popup tài khoản khi bấm ra ngoài hoặc nhấn Escape.
+    useEffect(() => {
+        if (!isAccountMenuOpen) return undefined;
+        const handlePointerDown = (event) => {
+            if (
+                accountPopoverRef.current?.contains(event.target) ||
+                profileButtonRef.current?.contains(event.target)
+            ) {
+                return;
+            }
+            setIsAccountMenuOpen(false);
+        };
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") setIsAccountMenuOpen(false);
+        };
+        document.addEventListener("pointerdown", handlePointerDown);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.removeEventListener("pointerdown", handlePointerDown);
+            document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [isAccountMenuOpen]);
+
+    // Khi rail không còn cấu hình accountMenu thì đóng popup.
+    useEffect(() => {
+        if (!hasAccountMenu) setIsAccountMenuOpen(false);
+    }, [hasAccountMenu]);
+
+    // Lấy hạn mức Starter Kit để hiển thị thanh usage trong popup.
+    useEffect(() => {
+        if (!isAccountMenuOpen || !hasAccountMenu) return undefined;
+        const userId = getSessionUserId();
+        if (!userId) return undefined;
+        let cancelled = false;
+        userSettingsApi
+            .get(userId)
+            .then((data) => {
+                if (!cancelled) setAccountUsage(data?.starterKitUsage || null);
+            })
+            .catch(() => {
+                if (!cancelled) setAccountUsage(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isAccountMenuOpen, hasAccountMenu]);
+
     const initials = (profileName || "HT").trim().slice(0, 2).toUpperCase();
+    const usagePercent = Math.min(
+        Math.max(Number(accountUsage?.percentUsed) || 0, 0),
+        100,
+    );
 
     return (
         <aside className={`ui-rail accent-${accent} ${collapsed ? "is-collapsed" : ""}`}>
@@ -145,10 +211,25 @@ const SidebarRail = ({
                 />
 
                 <button
+                    ref={profileButtonRef}
                     type="button"
-                    className="ui-rail-profile"
-                    onClick={onProfileClick}
-                    title={onProfileClick ? "Return to hub" : undefined}
+                    className={`ui-rail-profile ${isAccountMenuOpen ? "open" : ""}`}
+                    onClick={() => {
+                        if (accountMenu) {
+                            setIsAccountMenuOpen((prev) => !prev);
+                            return;
+                        }
+                        onProfileClick?.();
+                    }}
+                    title={
+                        accountMenu
+                            ? "Account menu"
+                            : onProfileClick
+                              ? "Return to hub"
+                              : undefined
+                    }
+                    aria-haspopup={accountMenu ? "menu" : undefined}
+                    aria-expanded={accountMenu ? isAccountMenuOpen : undefined}
                 >
                     <span className="ui-rail-avatar">{initials}</span>
                     {!collapsed && (
@@ -158,6 +239,82 @@ const SidebarRail = ({
                         </span>
                     )}
                 </button>
+
+                {isAccountMenuOpen && accountMenu && (
+                    <div
+                        ref={accountPopoverRef}
+                        className="ui-account-popover"
+                        role="menu"
+                        aria-label="Account menu"
+                    >
+                        <div className="ui-account-head">
+                            <span className="ui-account-avatar">{initials}</span>
+                            <div className="ui-account-identity">
+                                <strong>{profileName || "Guest"}</strong>
+                                <small>{profileSubtitle}</small>
+                            </div>
+                        </div>
+
+                        {accountUsage && (
+                            <div className="ui-account-usage">
+                                <div className="ui-account-usage-row">
+                                    <span>Starter Kit usage</span>
+                                    <strong>
+                                        {formatMoney(accountUsage.spent)} /{" "}
+                                        {formatMoney(accountUsage.limit)}
+                                    </strong>
+                                </div>
+                                <div className="ui-account-usage-bar">
+                                    <span style={{ width: `${usagePercent}%` }} />
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="ui-account-menu">
+                            {(accountMenu.items || []).map((item) => {
+                                const Icon = item.icon;
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        className={`ui-account-item ${
+                                            activeId === item.id ? "is-active" : ""
+                                        }`}
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setIsAccountMenuOpen(false);
+                                            accountMenu.onSelect?.(item.id);
+                                        }}
+                                    >
+                                        {Icon && <Icon size={15} />}
+                                        <span>{item.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {accountMenu.onLogout && (
+                            <div className="ui-account-footer">
+                                <button
+                                    type="button"
+                                    className="ui-account-logout"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setIsAccountMenuOpen(false);
+                                        accountMenu.onLogout();
+                                    }}
+                                >
+                                    <LogOut size={15} />
+                                    <span>Logout</span>
+                                </button>
+                            </div>
+                        )}
+
+                        <div className="ui-account-version">
+                            {accountMenu.version || "v1.0.0-rc-50-min"}
+                        </div>
+                    </div>
+                )}
             </div>
         </aside>
     );

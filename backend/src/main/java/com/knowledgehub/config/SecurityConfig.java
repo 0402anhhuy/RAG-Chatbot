@@ -2,6 +2,7 @@ package com.knowledgehub.config;
 
 import com.knowledgehub.security.JwtAuthenticationFilter;
 import com.knowledgehub.security.RagServiceApiKeyFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -27,6 +28,13 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // SSE/StreamingResponseBody kết thúc bằng một ASYNC dispatch,
+                        // filter chain chạy lại nhưng JwtAuthenticationFilter
+                        // (OncePerRequestFilter) không chạy lại → SecurityContext rỗng
+                        // và anyRequest().authenticated() ném AuthorizationDeniedException
+                        // sau khi response đã commit. Request gốc đã được authorize nên
+                        // chỉ cần permit dispatch ASYNC.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/login",

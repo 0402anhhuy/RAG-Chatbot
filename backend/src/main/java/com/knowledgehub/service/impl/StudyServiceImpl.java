@@ -7,6 +7,7 @@ import com.knowledgehub.dto.request.StudyMessageRequest;
 import com.knowledgehub.dto.request.StudyNoteRequest;
 import com.knowledgehub.dto.request.StudySourceRequest;
 import com.knowledgehub.dto.request.StudyStudioRequest;
+import com.knowledgehub.dto.response.StudySessionSummaryResponse;
 import com.knowledgehub.dto.response.StudyWorkspaceResponse;
 import com.knowledgehub.entity.ChatMessage;
 import com.knowledgehub.entity.ChatSession;
@@ -104,6 +105,58 @@ public class StudyServiceImpl implements StudyService {
     public StudyWorkspaceResponse getWorkspace(UUID ownerId, UUID workspaceId, UUID sessionId) {
         ChatSession session = resolveSession(ownerId, workspaceId, sessionId, true);
         return toResponse(session);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StudySessionSummaryResponse> listSessions(UUID ownerId, UUID workspaceId) {
+        workspaceAccess.requireReadAccess(ownerId, workspaceId, List.of());
+        return chatSessionRepository.findByWorkspaceIdOrderByUpdatedAtDesc(workspaceId).stream()
+                .filter(session -> session.getOwner() != null
+                        && ownerId.equals(session.getOwner().getId()))
+                .map(session -> new StudySessionSummaryResponse(
+                        session.getId(),
+                        session.getTitle(),
+                        (int) attachmentRepository.countBySessionIdAndCheckedTrue(session.getId()),
+                        session.getUpdatedAt()))
+                .toList();
+    }
+
+    @Override
+    public StudyWorkspaceResponse createSession(UUID ownerId, UUID workspaceId, String title) {
+        workspaceAccess.requireReadAccess(ownerId, workspaceId, List.of());
+        Workspace workspace = workspaceRepository.findById(workspaceId)
+                .orElseThrow(() -> new ServiceEntityNotFoundException("Workspace not found: " + workspaceId));
+        User owner = userRepository.findById(ownerId)
+                .orElseThrow(() -> new ServiceEntityNotFoundException("User not found: " + ownerId));
+
+        ChatSession session = new ChatSession();
+        session.setTitle(title == null || title.isBlank() ? "New chat" : title.trim());
+        session.setOwner(owner);
+        session.setWorkspace(workspace);
+        return toResponse(chatSessionRepository.save(session));
+    }
+
+    @Override
+    public StudyWorkspaceResponse renameSession(UUID ownerId, UUID sessionId, String title) {
+        ChatSession session = findAuthorizedSession(ownerId, sessionId);
+        if (title != null && !title.isBlank()) {
+            session.setTitle(title.trim());
+        }
+        return toResponse(chatSessionRepository.save(session));
+    }
+
+    @Override
+    public void deleteSession(UUID ownerId, UUID sessionId) {
+        ChatSession session = findAuthorizedSession(ownerId, sessionId);
+        // Notes thuộc workspace chứ không thuộc chat: giữ lại và bỏ liên kết session.
+        for (StudyNote note : noteRepository.findBySessionId(sessionId)) {
+            note.setSession(null);
+            noteRepository.save(note);
+        }
+        chatMessageRepository.deleteBySessionId(sessionId);
+        attachmentRepository.deleteBySessionId(sessionId);
+        chatSessionRepository.delete(session);
     }
 
     // --------------------------------------------------------------- sources

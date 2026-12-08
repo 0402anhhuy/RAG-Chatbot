@@ -133,6 +133,12 @@
     --tool-head-bg: rgba(124, 58, 237, 0.07);
     --tool-head-bg-edit: rgba(234, 138, 60, 0.12);
 
+    /* Document viewer — gray desk under Word/Excel/PowerPoint/PDF pages */
+    --viewer-stage: #e8ecf2;
+    --viewer-page: #ffffff;
+    --viewer-page-border: #d8dee8;
+    --viewer-page-shadow: 0 10px 30px -14px rgba(15, 23, 42, 0.28), 0 2px 6px rgba(15, 23, 42, 0.08);
+
     color-scheme: light;
 }
 
@@ -250,6 +256,12 @@
     --tool-head-bg: rgba(124, 58, 237, 0.1);
     --tool-head-bg-edit: rgba(234, 138, 60, 0.12);
 
+    /* Document viewer — blue-black desk under the white document pages */
+    --viewer-stage: #0b1220;
+    --viewer-page: #ffffff;
+    --viewer-page-border: #1b2534;
+    --viewer-page-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.85), 0 2px 10px rgba(0, 0, 0, 0.55);
+
     color-scheme: dark;
 }
 
@@ -356,6 +368,12 @@
     --tool-bg: #fef8fb;
     --tool-head-bg: rgba(168, 85, 247, 0.08);
     --tool-head-bg-edit: rgba(234, 138, 60, 0.12);
+
+    /* Document viewer — blush theme keeps a clean white desk */
+    --viewer-stage: #ffffff;
+    --viewer-page: #ffffff;
+    --viewer-page-border: #f0d6e3;
+    --viewer-page-shadow: 0 10px 30px -16px rgba(64, 34, 47, 0.22), 0 2px 6px rgba(64, 34, 47, 0.06);
 
     color-scheme: light;
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { ArrowLeft, BookOpen, Loader2, Search, Sparkles } from "lucide-react";
 import { academyToolApi } from "@/api";
 import { useToast } from "@/context/ToastContext.jsx";
@@ -7,10 +7,10 @@ import { getSessionUser } from "@/lib/session";
 
 
 /**
- * Tra cứu trên chính tài liệu người học đã upload. BE tìm từ khoá trong nội dung
- * file và trả đoạn khớp + điểm khớp — không có đoạn văn bản nào được soạn sẵn.
+ * Tra cá»©u trÃªn chÃ­nh tÃ i liá»‡u ngÆ°á»i há»c Ä‘Ã£ upload. BE tÃ¬m tá»« khoÃ¡ trong ná»™i dung
+ * file vÃ  tráº£ Ä‘oáº¡n khá»›p + Ä‘iá»ƒm khá»›p â€” khÃ´ng cÃ³ Ä‘oáº¡n vÄƒn báº£n nÃ o Ä‘Æ°á»£c soáº¡n sáºµn.
  */
-export const CoursewareRAGWorkspace = ({ onBackToHub }) => {
+export const CoursewareRAGWorkspace = ({ workspaceId = null, onBackToHub }) => {
     const sessionUser = getSessionUser();
     const { showToast } = useToast();
 
@@ -27,7 +27,7 @@ export const CoursewareRAGWorkspace = ({ onBackToHub }) => {
         }
         try {
             setRunning(true);
-            const response = await academyToolApi.run(sessionUser.id, "courseware", {
+            const response = await academyToolApi.run(sessionUser.id, "courseware", workspaceId, {
                 prompt: question,
             });
             setResult(response);
@@ -110,7 +110,7 @@ export const CoursewareRAGWorkspace = ({ onBackToHub }) => {
                                         {citation.scorePercent}% term match
                                     </span>
                                 </div>
-                                <p className="citation-snippet">“{citation.snippet}”</p>
+                                <p className="citation-snippet">â€œ{citation.snippet}â€</p>
                                 {citation.matchedTerms?.length > 0 && (
                                     <div className="citation-actions">
                                         {citation.matchedTerms.map((term) => (
@@ -128,3 +128,4 @@ export const CoursewareRAGWorkspace = ({ onBackToHub }) => {
         </div>
     );
 };
+

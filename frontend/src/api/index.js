@@ -19,6 +19,7 @@ export * from "@/api/study.js";
 export * from "@/api/quizzes.js";
 export * from "@/api/learningAnalytics.js";
 export * from "@/api/academyHome.js";
+export * from "@/api/academyProjects.js";
 export * from "@/api/settings.js";
 export * from "@/api/academySettings.js";
 export * from "@/api/academyTools.js";

@@ -69,6 +69,10 @@
 }
 
 .analytics-month-selector .custom-select-menu {
+    /* Căn mép phải popup trùng mép phải ô ngày; menu rộng hơn sẽ mở lệch
+       sang trái thay vì tràn ra ngoài panel. */
+    left: auto;
+    right: 0;
     min-width: 175px;
     max-height: 280px;
     overflow-y: auto;

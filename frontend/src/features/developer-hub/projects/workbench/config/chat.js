@@ -53,6 +53,64 @@ export const CHAT_SUGGESTIONS = [
     },
 ];
 
+const SKILL_TOKEN_PATTERN = /(?:^|\s)\/([A-Za-z0-9][A-Za-z0-9._-]*)(?=\s|$)/g;
+
+/** Token "/skill-id" đã gõ trong prompt. */
+export const skillTokensIn = (text) => {
+    const found = [];
+    for (const match of String(text || "").matchAll(SKILL_TOKEN_PATTERN)) {
+        if (!found.includes(match[1])) found.push(match[1]);
+    }
+    return found;
+};
+
+/** Chỉ những token khớp skill thật đang có (tránh nhầm "/src" với skill). */
+export const pickedSkillIds = (text, skills = []) => {
+    const known = new Set(skills.map((skill) => skill.id));
+    return skillTokensIn(text).filter((id) => known.has(id));
+};
+
+/** Vị trí "/query" (skill), "!query" (agent) hoặc "#query" (workflow) đang gõ ở cuối con trỏ. */
+export const activeSlashQuery = (text, cursor) => {
+    const value = String(text || "");
+    const before = value.slice(0, cursor ?? value.length);
+    const match = before.match(/(?:^|\s)([/!#])([^\s/!#]*)$/);
+    if (!match) return null;
+    return {
+        trigger: match[1],
+        query: match[2] || "",
+        start: before.length - match[2].length - 1,
+    };
+};
+
+/** Bỏ các token skill (dùng khi chọn Auto). */
+export const removeSkillTokens = (text, skills = []) => {
+    const known = new Set(skills.map((skill) => skill.id));
+    return String(text || "")
+        .replace(SKILL_TOKEN_PATTERN, (match, id, offset, source) => {
+            if (!known.has(id)) return match;
+            const before = source.slice(0, offset);
+            return before.length === 0 || /\s$/.test(before) ? "" : " ";
+        })
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/^[ \t]+/, "");
+};
+
+/** Bỏ token của đúng một skill (khi user tháo pill của skill đó). */
+export const removeSkillToken = (text, skillId) => {
+    const id = String(skillId || "");
+    if (!id) return String(text || "");
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`(^|\\s)\\/${escaped}(?=\\s|$)`);
+    const source = String(text || "");
+    const match = source.match(pattern);
+    if (!match) return source;
+    const removed = `${source.slice(0, match.index)}${match[1]}${source.slice(
+        match.index + match[0].length,
+    )}`;
+    return removed.replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+/, "").trimEnd();
+};
+
 /** Nhãn gợi ý cú pháp dưới ô prompt. */
 export const CHAT_SLASH_HINTS = [
     { key: "!", label: "agents" },

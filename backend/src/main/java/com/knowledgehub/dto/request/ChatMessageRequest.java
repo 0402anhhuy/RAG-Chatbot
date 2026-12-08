@@ -11,6 +11,7 @@ public record ChatMessageRequest(
         String content,
         MessageRole role,
         String sources,
+        String parts,
         @PositiveOrZero
         Long tokens,
         @PositiveOrZero
